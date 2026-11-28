@@ -729,8 +729,11 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewportEl.clientHeight : 1;
       if (event.ctrlKey || event.metaKey) {
-        // Ctrl/Cmd + wheel, and trackpad pinch (reported as ctrl + wheel): zoom at the cursor
-        const factor = Math.exp(-event.deltaY * unit * 0.01);
+        // Ctrl/Cmd + wheel, and trackpad pinch (reported as ctrl + wheel): zoom at the cursor.
+        // A mouse-wheel notch is ~100-120 px: clamp it so one notch is ~22%, while the small deltas
+        // of a pinch keep zooming smoothly.
+        const delta = Math.max(-50, Math.min(50, event.deltaY * unit));
+        const factor = Math.exp(-delta * 0.004);
         this.zone.run(() => this.zoomAt(event.clientX, event.clientY, factor));
         return;
       }
