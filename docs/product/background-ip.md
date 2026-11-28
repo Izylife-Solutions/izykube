@@ -8,7 +8,7 @@ This document records which technical assets can be demonstrated in this Git rep
 
 - **Engineering cutoff date:** 2026-07-12
 - **Cutoff commit:** `fc1ded78b8a7f0b54118229a128a871531268052` (`Fix installer uninstall flow`)
-- **Reason:** this is the tip of `main` immediately before issue [#3](https://github.com/gcassata74/izykube/issues/3) was opened on 2026-07-22.
+- **Reason:** this is the tip of `main` immediately before issue [#3](https://github.com/Izylife-Solutions/izykube/issues/3) was opened on 2026-07-22.
 - **Historical tag:** `backup-main-before-reset` points to `35b25db9cea8fa476546066ff32119bd434702ee` (`Initial commit`, 2022-07-27). It proves an early repository state, not the later capabilities.
 
 No European call, proposal, grant-agreement, or submission date is identified in the repository. Therefore, whether 2026-07-12 is the correct legal “before the European calls” boundary **requires legal validation**. If a binding date is supplied, rerun this inventory against the last commit strictly before that date.

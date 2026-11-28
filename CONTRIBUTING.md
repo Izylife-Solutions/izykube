@@ -58,7 +58,7 @@ This project and everyone participating in it is governed by the [IzyKube Code o
 2. **Local Development Setup**:
    ```bash
    # Clone the repository
-   git clone https://github.com/yourusername/izykube.git
+   git clone https://github.com/Izylife-Solutions/izykube.git
    cd izykube
 
    # Backend setup (Spring Boot)
@@ -101,14 +101,14 @@ This project and everyone participating in it is governed by the [IzyKube Code o
 
 ### Reporting Bugs
 
-1. Check if the bug has already been reported by searching the [Issues](https://github.com/yourusername/izykube/issues).
+1. Check if the bug has already been reported by searching the [Issues](https://github.com/Izylife-Solutions/izykube/issues).
 2. If not, create a new issue using the bug report template.
 3. Include a clear title and description, steps to reproduce, expected behavior, and any relevant screenshots.
 4. Add the `bug` label to the issue.
 
 ### Suggesting Enhancements
 
-1. Check if the enhancement has already been suggested by searching the [Issues](https://github.com/yourusername/izykube/issues).
+1. Check if the enhancement has already been suggested by searching the [Issues](https://github.com/Izylife-Solutions/izykube/issues).
 2. If not, create a new issue using the feature request template.
 3. Clearly describe the enhancement, the motivation behind it, and any alternatives you've considered.
 4. Add the `enhancement` label to the issue.
