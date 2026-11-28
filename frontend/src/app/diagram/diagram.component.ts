@@ -723,9 +723,11 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
       }
     };
     const onWheel = (event: WheelEvent) => {
-      if ((event.target as HTMLElement | null)?.closest('.diagram-legend, .diagram-minimap')) {
-        return;
+      const overPanel = !!(event.target as HTMLElement | null)?.closest('.diagram-legend, .diagram-minimap');
+      if (overPanel && !event.ctrlKey && !event.metaKey) {
+        return; // plain wheel scrolls the legend
       }
+      // Ctrl/Cmd + wheel always zooms the diagram, never the browser page
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewportEl.clientHeight : 1;
       if (event.ctrlKey || event.metaKey) {
