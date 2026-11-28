@@ -1,0 +1,162 @@
+/*
+ * IzyKube
+ * Copyright (c) 2026-present Izylife Solutions s.r.l.
+ * Author: Giuseppe Cassata
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License,
+ * or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.topology-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--izy-content-bg, #111a31);
+}
+
+.topology-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--izy-ink, #f2f6ff);
+}
+
+.topology-toolbar__title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  h1 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 600;
+    word-break: break-all;
+  }
+}
+
+.topology-toolbar__label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+}
+
+.topology-toolbar__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.topology-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--izy-ink, #f2f6ff);
+
+  &--ok {
+    background: rgba(33, 217, 179, 0.16);
+    color: #7ff0d6;
+  }
+
+  &--bad {
+    background: rgba(217, 45, 32, 0.22);
+    color: #ffb4ab;
+  }
+
+  &--warn {
+    background: rgba(249, 115, 22, 0.2);
+    color: #fdba74;
+  }
+
+  &--muted {
+    color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+  }
+}
+
+.topology-toolbar__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-left: auto;
+}
+
+.topology-search {
+  i {
+    color: rgba(242, 246, 255, 0.6);
+  }
+
+  input {
+    width: 200px;
+    height: 2rem;
+    font-size: 0.85rem;
+    color: #f2f6ff;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+
+    &::placeholder {
+      color: rgba(242, 246, 255, 0.5);
+    }
+  }
+}
+
+.topology-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+  cursor: pointer;
+  user-select: none;
+}
+
+.topology-error {
+  padding: 0.5rem 1rem;
+  background: rgba(217, 45, 32, 0.18);
+  color: #ffb4ab;
+  font-size: 0.85rem;
+}
+
+.topology-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.topology-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  color: #475569;
+  background: rgba(255, 255, 255, 0.85);
+}

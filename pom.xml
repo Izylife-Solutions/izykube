@@ -46,20 +46,12 @@
         <!-- Spring related versions -->
         <spring-boot.version>3.2.0</spring-boot.version>
         <spring-cloud.version>2023.0.0</spring-cloud.version>
-        <spring-security-test.version>6.2.0</spring-security-test.version>
 
         <!-- Other dependency versions -->
         <lombok.version>1.18.30</lombok.version>
-        <reactor-test.version>3.6.0</reactor-test.version>
         <kubernetes-client.version>6.9.2</kubernetes-client.version>
-        <mongock.version>5.3.3</mongock.version>
-        <jjwt.version>0.11.5</jjwt.version>
-        <jackson-databind-nullable.version>0.2.6</jackson-databind-nullable.version>
         <springdoc-openapi.version>2.3.0</springdoc-openapi.version>
         <fabric8.kubernetes-client.version>6.9.2</fabric8.kubernetes-client.version>
-        <istio-model.version>6.9.2</istio-model.version>
-        <!-- Plugin versions -->
-        <openapi-generator-maven-plugin.version>7.0.1</openapi-generator-maven-plugin.version>
 
         <start-class>com.izylife.izykube.IzykubeApplication</start-class>
         <spring-boot.run.skip>true</spring-boot.run.skip>
@@ -83,13 +75,6 @@
                 <groupId>io.fabric8</groupId>
                 <artifactId>kubernetes-client-bom</artifactId>
                 <version>${kubernetes-client.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-            <dependency>
-                <groupId>io.mongock</groupId>
-                <artifactId>mongock-bom</artifactId>
-                <version>${mongock.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

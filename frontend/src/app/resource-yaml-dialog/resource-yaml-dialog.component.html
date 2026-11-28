@@ -39,7 +39,7 @@
       appYaml
       [formControl]="yamlControl"
       [annotations]="yamlAnnotations"
-      [readOnly]="loading || saving"
+      [readOnly]="readOnly || loading || saving"
       [height]="'420px'"
     ></div>
 
@@ -51,6 +51,7 @@
   <ng-template pTemplate="footer">
     <button pButton type="button" class="p-button-text" label="Close" i18n-label="@@common.close" (click)="close()" [disabled]="saving"></button>
     <button
+      *ngIf="!readOnly"
       pButton
       type="button"
       label="Save"

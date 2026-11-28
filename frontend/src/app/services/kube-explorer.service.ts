@@ -19,36 +19,52 @@
 
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable, map } from 'rxjs';
-import { DeploymentLogs, IstioGatewayInfo, NamespaceOption, NamespaceSummary, PodLogs, WorkloadHealth } from '../model/kube-summary';
+import { Observable, map, shareReplay } from 'rxjs';
 import { KubePod } from '../model/kube-pod';
 import { KubePodEvent } from '../model/kube-pod-event';
+import { PodSummary, Topology, ViewerCapabilities } from '../model/topology';
 
 @Injectable({ providedIn: 'root' })
 export class KubeExplorerService {
 
   private readonly baseUrl = '/api/kube';
   private readonly kubeV1BaseUrl = '/api/v1';
+  private capabilities$?: Observable<ViewerCapabilities>;
 
   constructor(private http: HttpClient) {}
 
+  getCapabilities(): Observable<ViewerCapabilities> {
+    if (!this.capabilities$) {
+      this.capabilities$ = this.http.get<ViewerCapabilities>(`${this.baseUrl}/capabilities`).pipe(shareReplay(1));
+    }
+    return this.capabilities$;
+  }
+
   getNamespaces(): Observable<string[]> {
-    return this.http.get<NamespaceOption[]>(`${this.baseUrl}/namespaces`).pipe(
-      map((namespaces) => namespaces.map((ns) => ns.name).sort())
+    return this.http.get<{ name: string }[]>(`${this.baseUrl}/namespaces`).pipe(
+      map(namespaces => namespaces.map(ns => ns.name).sort())
     );
   }
 
-  getNamespaceSummary(namespace: string): Observable<NamespaceSummary> {
-    const params = new HttpParams().set('namespace', namespace || 'all');
-    return this.http.get<NamespaceSummary>(`${this.baseUrl}/summary`, { params });
+  getTopology(namespace: string): Observable<Topology> {
+    return this.http.get<Topology>(`${this.baseUrl}/namespaces/${encodeURIComponent(namespace)}/topology`);
   }
 
-  getIstioGatewayInfo(): Observable<IstioGatewayInfo> {
-    return this.http.get<IstioGatewayInfo>(`${this.baseUrl}/istio-gateway`);
+  getWorkloadPods(kind: string, namespace: string, name: string): Observable<PodSummary[]> {
+    return this.http.get<PodSummary[]>(
+      `${this.baseUrl}/workloads/${encodeURIComponent(kind)}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/pods`
+    );
   }
 
-  getInternalCaCertificate(): Observable<Blob> {
-    return this.http.get(`${this.baseUrl}/ca-cert`, { responseType: 'blob' });
+  restartWorkload(kind: string, namespace: string, name: string): Observable<void> {
+    return this.http.post<void>(
+      `${this.baseUrl}/workloads/${encodeURIComponent(kind)}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/restart`,
+      {}
+    );
+  }
+
+  restartPod(namespace: string, name: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`);
   }
 
   getResourceYaml(kind: string, namespace: string, name: string): Observable<string> {
@@ -62,49 +78,7 @@ export class KubeExplorerService {
     return this.http.put(
       `${this.baseUrl}/resources/${encodeURIComponent(kind)}/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}/yaml`,
       yaml,
-      { responseType: 'text' }
-    );
-  }
-
-  getWorkloadHealth(namespace: string): Observable<WorkloadHealth[]> {
-    const params = new HttpParams().set('namespace', namespace);
-    return this.http.get<WorkloadHealth[]>(`${this.baseUrl}/workloads/health`, { params });
-  }
-
-  getWorkloadLogs(kind: string, namespace: string, name: string, tail = 500, previous = false): Observable<DeploymentLogs> {
-    const params = new HttpParams()
-      .set('kind', kind)
-      .set('namespace', namespace)
-      .set('name', name)
-      .set('tail', tail.toString())
-      .set('previous', String(previous));
-    return this.http.get<DeploymentLogs>(`${this.baseUrl}/logs/workload`, { params });
-  }
-
-  getPodLogs(namespace: string, name: string, tail = 500): Observable<PodLogs> {
-    const params = new HttpParams()
-      .set('namespace', namespace)
-      .set('name', name)
-      .set('tail', tail.toString());
-    return this.http.get<PodLogs>(`${this.baseUrl}/logs/pod`, { params });
-  }
-
-  getDeploymentLogs(namespace: string, name: string, tail = 500): Observable<DeploymentLogs> {
-    const params = new HttpParams()
-      .set('namespace', namespace)
-      .set('name', name)
-      .set('tail', tail.toString());
-    return this.http.get<DeploymentLogs>(`${this.baseUrl}/logs/deployment`, { params });
-  }
-
-  setDeploymentMesh(namespace: string, name: string, enabled: boolean): Observable<void> {
-    const params = new HttpParams()
-      .set('namespace', namespace)
-      .set('enabled', String(enabled));
-    return this.http.post<void>(
-      `${this.baseUrl}/deployments/${encodeURIComponent(name)}/mesh`,
-      {},
-      { params }
+      { responseType: 'text', headers: { 'Content-Type': 'text/plain' } }
     );
   }
 
@@ -112,7 +86,7 @@ export class KubeExplorerService {
     return this.http.get<KubePod>(`${this.kubeV1BaseUrl}/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(podName)}`);
   }
 
-  getPodLogsV1(namespace: string, podName: string, container?: string, tailLines = 500): Observable<string> {
+  getPodLogs(namespace: string, podName: string, container?: string | null, tailLines = 500): Observable<string> {
     let params = new HttpParams().set('tailLines', tailLines.toString());
     if (container) {
       params = params.set('container', container);

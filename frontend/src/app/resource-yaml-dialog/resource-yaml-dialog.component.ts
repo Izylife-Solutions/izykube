@@ -34,6 +34,8 @@ export class ResourceYamlDialogComponent implements OnChanges, OnDestroy {
   @Input() kind: string | null = null;
   @Input() namespace: string | null = null;
   @Input() name: string | null = null;
+  /** When true the YAML is only shown: the editor is locked and Save is hidden. */
+  @Input() readOnly = false;
 
   @Output() visibleChange = new EventEmitter<boolean>();
 

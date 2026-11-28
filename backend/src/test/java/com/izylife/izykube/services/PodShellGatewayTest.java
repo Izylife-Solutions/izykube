@@ -19,9 +19,7 @@
 
 package com.izylife.izykube.services;
 
-import com.izylife.izykube.collections.ClusterStatusEnum;
-import com.izylife.izykube.model.Cluster;
-import com.izylife.izykube.repositories.ClusterRepository;
+import com.izylife.izykube.configuration.ViewerProperties;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
@@ -38,7 +36,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.io.ByteArrayOutputStream;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -52,8 +49,7 @@ class PodShellGatewayTest {
     @Mock(answer = Answers.RETURNS_DEEP_STUBS)
     private KubernetesClient kubernetesClient;
 
-    @Mock
-    private ClusterRepository clusterRepository;
+    private ViewerProperties viewerProperties;
 
     @Mock
     private ExecListener execListener;
@@ -62,14 +58,13 @@ class PodShellGatewayTest {
 
     @BeforeEach
     void setUp() {
-        podShellGateway = new PodShellGateway(kubernetesClient, clusterRepository);
+        viewerProperties = new ViewerProperties();
+        podShellGateway = new PodShellGateway(kubernetesClient, viewerProperties);
     }
 
     @Test
-    void shouldRejectShellRequestsWhenNamespaceNotDeployed() {
-        Cluster cluster = new Cluster();
-        cluster.setStatus(ClusterStatusEnum.CREATED);
-        when(clusterRepository.findByNameSpaceIgnoreCase("demo")).thenReturn(Optional.of(cluster));
+    void shouldRejectShellRequestsInReadOnlyMode() {
+        viewerProperties.setReadOnly(true);
 
         assertThrows(IllegalStateException.class, () ->
                 podShellGateway.openShell(
@@ -83,10 +78,22 @@ class PodShellGatewayTest {
     }
 
     @Test
-    void shouldCreateExecWatchWhenNamespaceIsDeployed() {
-        Cluster cluster = new Cluster();
-        cluster.setStatus(ClusterStatusEnum.DEPLOYED);
-        when(clusterRepository.findByNameSpaceIgnoreCase("demo")).thenReturn(Optional.of(cluster));
+    void shouldRejectShellRequestsForHiddenNamespaces() {
+        viewerProperties.setHiddenNamespaces(java.util.List.of("kube-system"));
+
+        assertThrows(IllegalStateException.class, () ->
+                podShellGateway.openShell(
+                        "kube-system",
+                        "pod-1",
+                        null,
+                        new ByteArrayOutputStream(),
+                        new ByteArrayOutputStream(),
+                        execListener)
+        );
+    }
+
+    @Test
+    void shouldCreateExecWatchWhenActionsAreAllowed() {
 
         MixedOperation<Pod, PodList, PodResource> podsOperation = mock(MixedOperation.class);
         NonNamespaceOperation<Pod, PodList, PodResource> namespacedPods = mock(NonNamespaceOperation.class);

@@ -1,0 +1,105 @@
+<!--
+  IzyKube
+  Copyright (c) 2026-present Izylife Solutions s.r.l.
+  Author: Giuseppe Cassata
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License,
+  or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<section class="topology-page">
+  <header class="topology-toolbar">
+    <div class="topology-toolbar__title">
+      <span class="topology-toolbar__label">Namespace</span>
+      <h1>{{ namespace || '…' }}</h1>
+    </div>
+
+    <div class="topology-toolbar__meta" *ngIf="topology">
+      <span class="topology-chip"><i class="pi pi-th-large"></i> {{ nodeCount }} objects</span>
+      <span class="topology-chip" [class.topology-chip--bad]="unhealthyNodes.length" [class.topology-chip--ok]="!unhealthyNodes.length"
+            [title]="unhealthySummary">
+        <i class="pi" [ngClass]="unhealthyNodes.length ? 'pi-exclamation-triangle' : 'pi-check-circle'"></i>
+        {{ unhealthyNodes.length ? unhealthyNodes.length + ' need attention' : 'All healthy' }}
+      </span>
+      <span class="topology-chip topology-chip--warn" *ngIf="topology.warnings.length" [title]="warningsSummary">
+        <i class="pi pi-eye-slash"></i> {{ topology.warnings.length }} hidden resource types
+      </span>
+      <span class="topology-chip topology-chip--muted" *ngIf="readOnly"><i class="pi pi-lock"></i> read-only</span>
+      <span class="topology-chip topology-chip--muted" *ngIf="refreshedAt">
+        <i class="pi pi-clock"></i> {{ refreshedAt | date:'mediumTime' }}
+      </span>
+    </div>
+
+    <div class="topology-toolbar__controls">
+      <span class="p-input-icon-left topology-search">
+        <i class="pi pi-search"></i>
+        <input pInputText type="search" placeholder="Find in diagram" [(ngModel)]="filterText" aria-label="Find in diagram" />
+      </span>
+      <label class="topology-toggle"><input type="checkbox" [(ngModel)]="filters.containers" (ngModelChange)="onFiltersChange()" /> Containers</label>
+      <label class="topology-toggle"><input type="checkbox" [(ngModel)]="filters.configuration" (ngModelChange)="onFiltersChange()" /> Config &amp; volumes</label>
+      <label class="topology-toggle"><input type="checkbox" [(ngModel)]="filters.rbac" (ngModelChange)="onFiltersChange()" /> RBAC</label>
+      <label class="topology-toggle"><input type="checkbox" [(ngModel)]="filters.policies" (ngModelChange)="onFiltersChange()" /> Policies</label>
+      <button pButton type="button" class="p-button-sm p-button-outlined"
+              [icon]="autoRefresh ? 'pi pi-pause' : 'pi pi-play'"
+              [label]="autoRefresh ? 'Live' : 'Paused'"
+              [title]="autoRefresh ? 'Pause automatic refresh' : 'Resume automatic refresh'"
+              (click)="toggleAutoRefresh()"></button>
+      <button pButton type="button" class="p-button-sm" icon="pi pi-refresh" label="Refresh" [loading]="loading" (click)="refresh()"></button>
+    </div>
+  </header>
+
+  <div class="topology-error" *ngIf="loadError">
+    <i class="pi pi-exclamation-circle"></i> {{ loadError }}
+  </div>
+
+  <div class="topology-canvas">
+    <div class="topology-loading" *ngIf="!topology && !loadError">
+      <p-progressSpinner strokeWidth="4" [style]="{ width: '42px', height: '42px' }"></p-progressSpinner>
+      <span>Reading namespace from the cluster…</span>
+    </div>
+    <app-diagram
+      [topology]="topology"
+      [readOnly]="readOnly"
+      [restarting]="restarting"
+      [filterText]="filterText"
+      [filters]="filters"
+      (action)="onDiagramAction($event)">
+    </app-diagram>
+  </div>
+</section>
+
+<p-confirmDialog [style]="{ width: '440px' }"></p-confirmDialog>
+
+<app-resource-yaml-dialog
+  [visible]="yamlDialog.visible"
+  (visibleChange)="onYamlDialogVisibleChange($event)"
+  [kind]="yamlDialog.kind"
+  [namespace]="namespace"
+  [name]="yamlDialog.name"
+  [readOnly]="readOnly">
+</app-resource-yaml-dialog>
+
+<app-pod-logs-dialog
+  [(visible)]="logsDialog.visible"
+  [namespace]="namespace"
+  [podName]="logsDialog.pod"
+  [container]="logsDialog.container">
+</app-pod-logs-dialog>
+
+<app-pod-shell-dialog
+  [(visible)]="shellDialog.visible"
+  [namespace]="namespace"
+  [podName]="shellDialog.pod"
+  [containerName]="shellDialog.container"
+  (closed)="shellDialog = { visible: false, pod: null, container: null }">
+</app-pod-shell-dialog>

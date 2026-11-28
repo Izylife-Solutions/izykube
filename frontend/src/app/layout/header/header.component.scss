@@ -210,3 +210,27 @@
     display: none;
   }
 }
+
+.app-header__connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: #7ff0d6;
+
+  i {
+    font-size: 0.55rem;
+  }
+
+  &--down {
+    color: #ffb4ab;
+  }
+
+  &--muted {
+    color: rgba(242, 246, 255, 0.7);
+
+    i {
+      font-size: 0.8rem;
+    }
+  }
+}

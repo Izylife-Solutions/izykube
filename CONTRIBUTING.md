@@ -54,7 +54,7 @@ This project and everyone participating in it is governed by the [IzyKube Code o
    - Node.js 18 or higher
    - Angular CLI
    - Docker
-   - Kubernetes environment (k3d, minikube, or other)
+   - Terraform (`make apply` provisions the local k3s cluster and registry)
 
 2. **Local Development Setup**:
    ```bash

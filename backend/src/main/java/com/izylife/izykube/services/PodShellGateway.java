@@ -19,9 +19,7 @@
 
 package com.izylife.izykube.services;
 
-import com.izylife.izykube.collections.ClusterStatusEnum;
-import com.izylife.izykube.model.Cluster;
-import com.izylife.izykube.repositories.ClusterRepository;
+import com.izylife.izykube.configuration.ViewerProperties;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.dsl.ContainerResource;
 import io.fabric8.kubernetes.client.dsl.ExecListener;
@@ -38,7 +36,7 @@ import java.io.OutputStream;
 public class PodShellGateway {
 
     private final KubernetesClient kubernetesClient;
-    private final ClusterRepository clusterRepository;
+    private final ViewerProperties viewerProperties;
 
     public ExecWatch openShell(String namespace,
                                String podName,
@@ -48,7 +46,9 @@ public class PodShellGateway {
                                ExecListener listener) {
 
         if (!isNamespaceShellAllowed(namespace)) {
-            throw new IllegalStateException("Namespace must be deployed before starting a shell session.");
+            throw new IllegalStateException(viewerProperties.isReadOnly()
+                    ? "IzyKube runs in read-only mode: shell sessions are disabled."
+                    : "Namespace is not visible: " + namespace);
         }
         if (!StringUtils.hasText(podName)) {
             throw new IllegalArgumentException("Pod name is required.");
@@ -72,12 +72,8 @@ public class PodShellGateway {
     }
 
     public boolean isNamespaceShellAllowed(String namespace) {
-        if (!StringUtils.hasText(namespace)) {
-            return false;
-        }
-        return clusterRepository.findByNameSpaceIgnoreCase(namespace)
-                .map(Cluster::getStatus)
-                .filter(status -> status == ClusterStatusEnum.DEPLOYED)
-                .isPresent();
+        return StringUtils.hasText(namespace)
+                && !viewerProperties.isReadOnly()
+                && !viewerProperties.isHidden(namespace);
     }
 }

@@ -1,0 +1,49 @@
+<!--
+  IzyKube
+  Copyright (c) 2026-present Izylife Solutions s.r.l.
+  Author: Giuseppe Cassata
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License,
+  or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<p-dialog
+  [header]="title"
+  [visible]="visible"
+  (visibleChange)="$event ? null : close()"
+  [modal]="true"
+  [style]="{ width: '860px' }"
+  [dismissableMask]="true">
+  <div class="logs-panel">
+    <div class="logs-panel__meta" *ngIf="containers.length > 1">
+      <span class="logs-panel__meta-label">Container</span>
+      <p-dropdown
+        [options]="containers"
+        [ngModel]="selectedContainer"
+        (onChange)="onContainerChange($event.value)"
+        optionLabel="label"
+        optionValue="value"
+        appendTo="body"
+        [style]="{ width: '260px' }">
+      </p-dropdown>
+    </div>
+    <p *ngIf="loading">Loading logs…</p>
+    <p *ngIf="error && !loading" class="text-danger">{{ error }}</p>
+    <pre *ngIf="!loading" class="logs-panel__content">{{ content || (error ? '' : 'No log output.') }}</pre>
+  </div>
+  <ng-template pTemplate="footer">
+    <button pButton type="button" icon="pi pi-copy" label="Copy" (click)="copy()" [disabled]="!content"></button>
+    <button pButton type="button" icon="pi pi-refresh" label="Refresh" (click)="refresh()" [disabled]="loading"></button>
+    <button pButton type="button" icon="pi pi-times" label="Close" class="p-button-text" (click)="close()"></button>
+  </ng-template>
+</p-dialog>

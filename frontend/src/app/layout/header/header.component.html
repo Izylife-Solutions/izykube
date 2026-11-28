@@ -25,45 +25,26 @@
       alt="Izylife Solutions" />
     <div class="app-header__title">
       <span class="app-header__title-main">IzyKube</span>
-      <span class="app-header__title-sub">{{ workspaceLabel }}</span>
+      <span class="app-header__title-sub">live cluster diagram</span>
     </div>
   </div>
 
-  <div
-    class="app-header__context"
-    [attr.title]="context?.showContext ? buildContextTitle(context) : null">
-    <ng-container *ngIf="context?.showContext">
+  <div class="app-header__context" [attr.title]="namespace ? namespaceLabel + ' ' + namespace : null">
+    <ng-container *ngIf="namespace">
       <span class="app-header__context-label">{{ namespaceLabel }}</span>
-      <span class="app-header__context-value">{{ context?.namespace || '—' }}</span>
+      <span class="app-header__context-value">{{ namespace }}</span>
     </ng-container>
   </div>
 
   <div class="app-header__actions">
-    <button
-      type="button"
-      class="header-icon-btn"
-      [attr.aria-label]="searchAriaLabel"
-      [title]="searchComingSoonLabel">
-      <i class="pi pi-search"></i>
-    </button>
-
-    <ng-container *ngFor="let button of buttons ?? []; trackBy: trackByLabel">
-      <button
-        type="button"
-        class="header-action"
-        [ngClass]="'header-action--' + getButtonAppearance(button.styleClass)"
-        (click)="button.menuItems?.length ? handleMenuClick($event, button) : handleButtonClick(button)"
-        [attr.aria-haspopup]="button.menuItems?.length ? true : null"
-        [attr.aria-expanded]="false"
-        [title]="button.label">
-        <i *ngIf="button.icon" class="header-action__icon" [ngClass]="button.icon"></i>
-        <span class="header-action__label">{{ button.label }}</span>
-        <i *ngIf="button.menuItems?.length" class="pi pi-chevron-down header-action__chevron"></i>
-      </button>
-    </ng-container>
-
-    <div class="app-header__avatar" [attr.aria-label]="userMenuLabel" [title]="profileLabel">
-      <span>IK</span>
-    </div>
+    <span class="app-header__connection" *ngIf="connected !== null"
+          [class.app-header__connection--down]="!connected"
+          [title]="connected ? 'Connected to the Kubernetes API' : 'The Kubernetes API is not reachable'">
+      <i class="pi pi-circle-fill"></i>
+      {{ connected ? 'Cluster connected' : 'Cluster unreachable' }}
+    </span>
+    <span class="app-header__connection app-header__connection--muted" *ngIf="readOnly" title="Actions on the cluster are disabled">
+      <i class="pi pi-lock"></i> read-only
+    </span>
   </div>
 </header>

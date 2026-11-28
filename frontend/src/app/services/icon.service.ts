@@ -26,21 +26,30 @@ export class IconService {
   private icons: { [key: string]: string } = {};
 
   // Define a configuration object with icon names and file paths
+  // Same icons the namespace designer used; live-only kinds reuse the closest designer icon.
   private iconConfig = {
-    'ingress': 'pi pi-globe',
     'service': 'pi pi-share-alt',
     'configmap': 'pi pi-clone',
-    'configbundle': 'pi pi-clone',
     'secret': 'pi pi-lock',
     'container': 'pi pi-box',
+    'pod': 'pi pi-box',
     'deployment': 'pi pi-sitemap',
+    'statefulset': 'pi pi-sitemap',
+    'daemonset': 'pi pi-sitemap',
+    'job': 'pi pi-refresh',
+    'cronjob': 'pi pi-refresh',
     'accesspolicy': 'pi pi-shield',
+    'role': 'pi pi-shield',
     'rolebinding': 'pi pi-link',
     'serviceaccount': 'pi pi-id-card',
     'volume': 'pi pi-database',
-    'job': 'pi pi-refresh',
+    'pvc': 'pi pi-database',
+    'ingress': 'pi pi-globe',
+    'virtualservice': 'assets/images/diagram/istio.svg',
     'cr': 'pi pi-sliders-h',
-    'istio': 'assets/images/diagram/istio.svg'
+    'hpa': 'pi pi-chart-line',
+    'pdb': 'pi pi-heart',
+    'networkpolicy': 'pi pi-filter'
   };
 
   constructor() {

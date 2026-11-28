@@ -18,19 +18,17 @@
 -->
 
 <div class="app-shell" [class.app-shell--sidebar-collapsed]="sidebarCollapsed">
-  <app-header
-    [buttons]="buttons$ | async"
-    [context]="clusterContext$ | async"
-    (buttonAction)="performAction($event)"
-    (menuTrigger)="openActions($event.event, $event.items)">
-  </app-header>
+  <app-header [namespace]="activeNamespace" [connected]="connected" [readOnly]="readOnly"></app-header>
 
   <div class="app-shell__body">
     <app-sidebar
       [collapsed]="sidebarCollapsed"
-      [activeRoute]="currentRoute"
-      [selectedNamespace]="selectedNamespace"
-      (navigate)="navigate($event)"
+      [namespaces]="namespaces"
+      [activeNamespace]="activeNamespace"
+      [loading]="namespacesLoading"
+      [error]="namespacesError"
+      (selectNamespace)="openNamespace($event)"
+      (reload)="loadNamespaces()"
       (collapseChange)="handleSidebarCollapseChange($event)">
     </app-sidebar>
 
@@ -40,5 +38,4 @@
   </div>
 
   <p-toast position="bottom-center"></p-toast>
-  <p-menu #toolbarMenu [popup]="true"></p-menu>
 </div>

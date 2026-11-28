@@ -17,44 +17,11 @@
   along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 
-<div class="diagram-layout" #container>
-  <div class="first-column" #paletteContainer>
-    <div class="palette-actions">
-      <button
-        pButton
-        type="button"
-        label="AI Blocks"
-        i18n-label="@@diagram.aiBlocks"
-        icon="pi pi-sparkles"
-        class="p-button-outlined palette-ai-button"
-        (click)="openAiDialog()">
-      </button>
-    </div>
-    <div
-      *ngFor="let item of paletteItems"
-      class="palette-item"
-      appDragDrop
-      [isDraggable]="true"
-      [dragData]="item">
-      <ng-container *ngIf="isPrimeIcon(item.icon); else paletteImage">
-        <i [ngClass]="getPrimeIconClasses(item.icon)" class="diagram-node__prime-icon" [attr.aria-label]="item.displayName || item.name"></i>
-      </ng-container>
-      <ng-template #paletteImage>
-        <img [src]="item.icon" [alt]="item.displayName || item.name" style="width: 40px; height: 40px;">
-      </ng-template>
-      <div class="palette-label">{{ item.displayName || item.name }}</div>
-    </div>
-
-  </div>
-
+<div class="diagram-layout">
   <div
     class="second-column diagram-viewport"
     #diagramCanvas
-    appDragDrop
-    [isDropZone]="true"
-    (onDrop)="onCanvasDrop($event)"
-    (click)="clearSelection()"
-    (scroll)="onCanvasScroll()">
+    (click)="onCanvasClick()">
 
     <div class="diagram-grid" #diagramGrid></div>
 
@@ -65,129 +32,129 @@
       [style.height.px]="surfaceHeight"
       [style.transform]="viewportTransform">
 
-    <!-- Diagram nodes rendered through Angular -->
-    <div
-      *ngFor="let node of nodes"
-      class="diagram-node"
-      [class.diagram-node--affected]="node.isAffected"
-      [class.diagram-node--unhealthy]="node.hasHealthIssue"
-      [style.position]="'absolute'"
-      [style.left.px]="node.x"
-      [style.top.px]="node.y"
-      [style.width.px]="node.width || nodeContentSize"
-      [style.height.px]="node.height || nodeContentSize"
-      [style.border]="selectedNode?.id === node.id ? '3px solid #007bff' : (node.hasHealthIssue ? '3px solid #d92d20' : '3px solid #ccc')"
-      [style.border-radius.px]="10"
-      [style.background-color]="'white'"
-      [style.display]="'flex'"
-      [style.flex-direction]="'column'"
-      [style.align-items]="'center'"
-      [style.justify-content]="'center'"
-      [style.cursor]="'move'"
-      [style.z-index]="2"
-      [attr.data-node-id]="node.id"
-      (click)="selectNode(node); $event.stopPropagation()">
+      <!-- Relationships: same arrows as the namespace designer -->
+      <svg
+        class="diagram-links-layer"
+        [attr.width]="surfaceWidth"
+        [attr.height]="surfaceHeight"
+        [style.width.px]="surfaceWidth"
+        [style.height.px]="surfaceHeight">
+        <defs>
+          <marker id="arrowhead" markerWidth="4" markerHeight="4" refX="3.6" refY="2" orient="auto"
+                  markerUnits="strokeWidth" viewBox="0 0 4 4">
+            <path d="M0 0 L4 2 L0 4 z" fill="context-stroke" stroke="none"></path>
+          </marker>
+        </defs>
+        <line
+          *ngFor="let link of links; trackBy: trackLink"
+          class="diagram-link"
+          [class.diagram-link--dimmed]="isLinkDimmed(link)"
+          [attr.data-link-id]="link.id"
+          [attr.data-link-type]="link.type"
+          [attr.x1]="link.x1"
+          [attr.y1]="link.y1"
+          [attr.x2]="link.x2"
+          [attr.y2]="link.y2"
+          [attr.stroke]="isLinkHighlighted(link) ? '#007bff' : 'lightblue'"
+          [attr.stroke-width]="isLinkHighlighted(link) ? 4 : 3"
+          [attr.stroke-dasharray]="linkDash(link)"
+          marker-end="url(#arrowhead)">
+          <title>{{ linkTitle(link) }}</title>
+        </line>
+      </svg>
 
-      <div class="diagram-node__status" *ngIf="node.isAffected">
-        <i
-          class="pi pi-sync"
-          [class.pi-spin]="resourceSyncService.isRestarting(node.id)">
-        </i>
-      </div>
-
-      <div class="diagram-node__status diagram-node__status--health" *ngIf="node.hasHealthIssue" [attr.title]="node.healthReason || 'Health check failed'">
-        <i class="pi pi-exclamation-triangle"></i>
-      </div>
-
-      <!-- Connection points -->
+      <!-- Nodes: same blocks, icons and badges as the namespace designer -->
       <div
-        *ngFor="let point of getConnectionPoints(node)"
-        class="connection-point"
-        [class.connection-point-top]="point.side === 'top'"
-        [class.connection-point-right]="point.side === 'right'"
-        [class.connection-point-bottom]="point.side === 'bottom'"
-        [class.connection-point-left]="point.side === 'left'"
-        [class.connection-point-active]="isConnecting && connectionStartNode?.id === node.id && connectionStartPoint?.side === point.side"
-        [attr.title]="connectionHelpText"
+        *ngFor="let node of nodes; trackBy: trackNode"
+        class="diagram-node"
+        [class.diagram-node--affected]="isRestarting(node)"
+        [class.diagram-node--unhealthy]="!node.healthy"
+        [class.diagram-node--dimmed]="isDimmed(node)"
+        [style.position]="'absolute'"
+        [style.left.px]="node.x"
+        [style.top.px]="node.y"
+        [style.width.px]="nodeContentSize"
+        [style.height.px]="nodeContentSize"
+        [style.border]="nodeBorder(node)"
+        [style.border-radius.px]="10"
+        [style.background-color]="'white'"
+        [style.display]="'flex'"
+        [style.flex-direction]="'column'"
+        [style.align-items]="'center'"
+        [style.justify-content]="'center'"
+        [style.cursor]="'pointer'"
+        [style.z-index]="2"
         [attr.data-node-id]="node.id"
-        [attr.data-side]="point.side"
-        (mousedown)="onConnectionPointMouseDown($event, node, point)">
-      </div>
+        [attr.title]="nodeTooltip(node)"
+        (click)="onNodeClick($event, node)">
 
-      <button
-        *ngIf="shouldShowPodShellTrigger(node)"
-        type="button"
-        class="diagram-node__action-btn"
-        title="Open pod shell"
-        i18n-title="@@diagram.openPodShell"
-        (click)="onPodShellIconClick($event, node)">
-        <i class="pi pi-desktop"></i>
-      </button>
+        <div class="diagram-node__status" *ngIf="isRestarting(node)">
+          <i class="pi pi-sync pi-spin"></i>
+        </div>
 
+        <div class="diagram-node__status diagram-node__status--health" *ngIf="!node.healthy">
+          <i class="pi pi-exclamation-triangle"></i>
+        </div>
 
-      <ng-container *ngIf="getContainerBadge(node) as badge">
-        <span
-          class="diagram-node__badge"
-          [ngClass]="badge.cssClass"
-          [attr.title]="badge.title">
-          {{ badge.label }}
+        <ng-container *ngIf="getContainerBadge(node) as badge">
+          <span class="diagram-node__badge" [ngClass]="badge.cssClass" [attr.title]="badge.title">{{ badge.label }}</span>
+        </ng-container>
+
+        <ng-container *ngIf="getWorkloadBadge(node) as workloadBadge">
+          <span class="diagram-node__workload-badge" [class.diagram-node__workload-badge--right]="!node.healthy"
+                [attr.title]="workloadBadge.title">{{ workloadBadge.label }}</span>
+        </ng-container>
+
+        <ng-container *ngIf="getServiceBadge(node) as serviceBadge">
+          <span class="diagram-node__forward-badge" [attr.title]="serviceBadge.title">{{ serviceBadge.label }}</span>
+        </ng-container>
+
+        <ng-container *ngIf="getAccessPolicyBadge(node) as accessPolicyBadge">
+          <span class="diagram-node__rbac-badge" [ngClass]="accessPolicyBadge.cssClass"
+                [attr.title]="accessPolicyBadge.title">{{ accessPolicyBadge.label }}</span>
+        </ng-container>
+
+        <span *ngIf="showReplicaBadge(node)" class="diagram-node__replica-badge" [attr.title]="'Replicas: ' + node.replicas">
+          {{ node.replicas }}
         </span>
-      </ng-container>
 
-      <ng-container *ngIf="getServiceForwardBadge(node) as forwardBadge">
-        <span
-          class="diagram-node__forward-badge"
-          [attr.title]="forwardBadge.title">
-          {{ forwardBadge.label }}
-        </span>
-      </ng-container>
-
-      <ng-container *ngIf="getWorkloadBadge(node) as workloadBadge">
-        <span
-          class="diagram-node__workload-badge"
-          [attr.title]="workloadBadge.title">
-          {{ workloadBadge.label }}
-        </span>
-      </ng-container>
-
-      <ng-container *ngIf="getAccessPolicyBadge(node) as accessPolicyBadge">
-        <span
-          class="diagram-node__rbac-badge"
-          [ngClass]="accessPolicyBadge.cssClass"
-          [attr.title]="accessPolicyBadge.title">
-          {{ accessPolicyBadge.label }}
-        </span>
-      </ng-container>
-
-      <span
-        *ngIf="(node.type === 'deployment' || node.type === 'statefulset' || node.type === 'daemonset') && (node.replicas || 0) > 1"
-        class="diagram-node__replica-badge"
-        [attr.title]="'Replicas: ' + node.replicas">
-        {{ node.replicas }}
-      </span>
-
-      <span
-        *ngIf="shouldShowSecretBadge(node)"
-        class="diagram-node__secret-badge"
-        [ngClass]="getConfigBundleBadgeClass(node)"
-        [attr.title]="getConfigBundleBadgeTitle(node)">
-        <i class="pi pi-lock"></i>
-      </span>
-
-      <ng-container *ngIf="isPrimeIcon(node.icon); else imageIcon">
-        <i [ngClass]="getPrimeIconClasses(node.icon)" class="diagram-node__prime-icon" [attr.aria-label]="node.name"></i>
-      </ng-container>
-      <ng-template #imageIcon>
-        <img [src]="node.icon" [alt]="node.name" style="width: 40px; height: 40px;">
-      </ng-template>
-      <div
-        style="font-size: 10px; text-align: center; margin-top: 2px;"
-        contenteditable="true"
-        (blur)="onNodeLabelEdit(node, $event)">
-        {{ node.name }}
+        <ng-container *ngIf="isPrimeIcon(node.icon); else imageIcon">
+          <i [ngClass]="node.icon" class="diagram-node__prime-icon" [attr.aria-label]="node.name"></i>
+        </ng-container>
+        <ng-template #imageIcon>
+          <img [src]="node.icon" [alt]="node.name" style="width: 40px; height: 40px;">
+        </ng-template>
+        <div class="diagram-node__label">{{ node.name }}</div>
+        <div class="diagram-node__state" [class.diagram-node__state--bad]="!node.healthy">{{ node.status }}</div>
       </div>
     </div>
+
+    <div class="diagram-toolbar" (click)="$event.stopPropagation()">
+      <button type="button" pButton class="p-button-sm p-button-outlined" icon="pi pi-search-minus" title="Zoom out" (click)="zoomOut()"></button>
+      <span class="diagram-toolbar__zoom">{{ zoomPercent }}%</span>
+      <button type="button" pButton class="p-button-sm p-button-outlined" icon="pi pi-search-plus" title="Zoom in" (click)="zoomIn()"></button>
+      <button type="button" pButton class="p-button-sm p-button-outlined" icon="pi pi-window-maximize" title="Fit to screen" (click)="refit()"></button>
+      <button type="button" pButton class="p-button-sm p-button-outlined" icon="pi pi-th-large" title="Reset layout (forget dragged positions)" (click)="resetLayout()"></button>
     </div>
+
+    <div class="diagram-legend" *ngIf="legendVisible" (click)="$event.stopPropagation()">
+      <div class="diagram-legend__title">
+        Relationships
+        <button type="button" class="diagram-legend__close" title="Hide legend" (click)="legendVisible = false">
+          <i class="pi pi-times"></i>
+        </button>
+      </div>
+      <div class="diagram-legend__row" *ngFor="let type of linkTypes">
+        <svg width="46" height="10" aria-hidden="true">
+          <line x1="2" y1="5" x2="38" y2="5" stroke="lightblue" stroke-width="3"
+                [attr.stroke-dasharray]="type === 'Use' ? '6 3' : type === 'Owns' ? '2 4' : null"></line>
+          <path d="M38 1 L44 5 L38 9 z" fill="lightblue"></path>
+        </svg>
+        <span>{{ linkTitles[type] }}</span>
+      </div>
+    </div>
+    <button *ngIf="!legendVisible" type="button" pButton class="p-button-sm diagram-legend-toggle" icon="pi pi-info-circle"
+            label="Legend" (click)="legendVisible = true; $event.stopPropagation()"></button>
 
     <button
       type="button"
@@ -195,13 +162,12 @@
       pButton
       icon="pi pi-map"
       [label]="minimapToggleLabel"
-      (click)="toggleMinimap()">
+      (click)="toggleMinimap(); $event.stopPropagation()">
     </button>
 
     <div
       *ngIf="minimapVisible"
       class="diagram-minimap"
-      #minimapContainer
       (mousedown)="onMinimapMouseDown($event)"
       (click)="onMinimapClick($event)">
       <svg
@@ -211,28 +177,26 @@
         [attr.viewBox]="'0 0 ' + surfaceWidth + ' ' + surfaceHeight"
         preserveAspectRatio="xMidYMid meet">
         <g class="minimap-links">
-          <ng-container *ngFor="let link of links">
-            <ng-container *ngIf="getMinimapLinkEndpoints(link) as coords">
-              <line
-                [attr.x1]="coords.x1"
-                [attr.y1]="coords.y1"
-                [attr.x2]="coords.x2"
-                [attr.y2]="coords.y2"
-                [attr.stroke-dasharray]="link.type === 'Use' ? '6 3' : null"
-                class="minimap-link"></line>
-            </ng-container>
-          </ng-container>
+          <line
+            *ngFor="let link of links; trackBy: trackLink"
+            [attr.x1]="link.x1"
+            [attr.y1]="link.y1"
+            [attr.x2]="link.x2"
+            [attr.y2]="link.y2"
+            [attr.stroke-dasharray]="link.type === 'Use' ? '6 3' : null"
+            class="minimap-link"></line>
         </g>
         <g class="minimap-nodes">
           <rect
-            *ngFor="let node of nodes"
+            *ngFor="let node of nodes; trackBy: trackNode"
             [attr.x]="node.x"
             [attr.y]="node.y"
             [attr.width]="getNodeOuterSize(node).width"
             [attr.height]="getNodeOuterSize(node).height"
             rx="6"
             ry="6"
-            class="minimap-node">
+            class="minimap-node"
+            [class.minimap-node--unhealthy]="!node.healthy">
           </rect>
         </g>
         <rect
@@ -244,360 +208,75 @@
         </rect>
       </svg>
     </div>
+
+    <div class="diagram-empty" *ngIf="topology && !nodes.length">
+      <i class="pi pi-inbox"></i>
+      <span>No objects to show in this namespace.</span>
+    </div>
   </div>
 </div>
 
+<!-- Node panel: details, rollout restart, YAML, and the pods behind the block (logs, shell, restart) -->
 <p-overlayPanel
-  #podShellOverlay
+  #nodeOverlay
   [dismissable]="true"
   [showCloseIcon]="true"
   appendTo="body"
-  [style]="{ minWidth: '280px' }">
-  <div class="pod-shell-menu" *ngIf="podMenuLoading">
-    <p-progressSpinner strokeWidth="4" [style]="{ width: '18px', height: '18px' }"></p-progressSpinner>
-    <span i18n="@@diagram.loadingPods">Loading pods…</span>
-  </div>
-  <div class="pod-shell-menu pod-shell-menu--error" *ngIf="podMenuError && !podMenuLoading">
-    {{ podMenuError }}
-  </div>
-  <ng-container *ngIf="!podMenuLoading && !podMenuError">
-    <div class="pod-shell-menu pod-shell-menu--empty" *ngIf="!podMenuPods.length">
-      <span i18n="@@diagram.noPodsForDeployment">No pods are reporting for this deployment.</span>
+  styleClass="diagram-node-panel"
+  [style]="{ width: '360px' }">
+  <ng-container *ngIf="selectedNode as node">
+    <div class="node-panel__header">
+      <i *ngIf="isPrimeIcon(node.icon); else panelImage" [ngClass]="node.icon" class="node-panel__icon"></i>
+      <ng-template #panelImage><img [src]="node.icon" [alt]="node.name" class="node-panel__icon" style="width: 26px; height: 26px;"></ng-template>
+      <div class="node-panel__title">
+        <span class="node-panel__kind">{{ kindLabel(node) }}</span>
+        <strong class="node-panel__name">{{ node.name }}</strong>
+      </div>
     </div>
-    <ul class="pod-shell-menu__list" *ngIf="podMenuPods.length">
-      <li *ngFor="let pod of podMenuPods" class="pod-shell-menu__item">
-        <div class="pod-shell-menu__meta">
-          <div class="pod-shell-menu__name">{{ pod.name }}</div>
-          <div class="pod-shell-menu__status">
-            {{ pod.status }}
-            <span *ngIf="pod.node">• {{ pod.node }}</span>
+    <div class="node-panel__status" [class.node-panel__status--bad]="!node.healthy">
+      <i class="pi" [ngClass]="node.healthy ? 'pi-check-circle' : 'pi-exclamation-triangle'"></i>
+      <span>{{ node.status }}</span>
+      <span *ngIf="!node.healthy && node.reason && node.reason !== node.status"> · {{ node.reason }}</span>
+    </div>
+    <div class="node-panel__detail" *ngIf="node.detail">{{ node.detail }}</div>
+
+    <div class="node-panel__actions">
+      <button *ngIf="canRestart(node)" pButton type="button" class="p-button-sm" icon="pi pi-replay"
+              [label]="isRestarting(node) ? 'Restarting…' : 'Rollout restart'" [disabled]="isRestarting(node)"
+              (click)="emitRestart(node)"></button>
+      <button *ngIf="canShowYaml(node)" pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-file"
+              [label]="readOnly ? 'View YAML' : 'YAML'" (click)="emitYaml(node)"></button>
+    </div>
+
+    <ng-container *ngIf="canListPods(node)">
+      <div class="node-panel__section">Pods</div>
+      <div class="pod-shell-menu" *ngIf="overlayPodsLoading">
+        <p-progressSpinner strokeWidth="4" [style]="{ width: '18px', height: '18px' }"></p-progressSpinner>
+        <span i18n="@@diagram.loadingPods">Loading pods…</span>
+      </div>
+      <div class="pod-shell-menu pod-shell-menu--error" *ngIf="overlayPodsError && !overlayPodsLoading">{{ overlayPodsError }}</div>
+      <div class="pod-shell-menu pod-shell-menu--empty" *ngIf="!overlayPodsLoading && !overlayPodsError && !overlayPods.length">
+        No pods are running.
+      </div>
+      <ul class="pod-shell-menu__list" *ngIf="!overlayPodsLoading && overlayPods.length">
+        <li *ngFor="let pod of overlayPods" class="pod-shell-menu__item">
+          <div class="pod-shell-menu__meta">
+            <div class="pod-shell-menu__name">{{ pod.name }}</div>
+            <div class="pod-shell-menu__status">
+              {{ pod.status }} • {{ pod.ready }} ready • {{ pod.restarts }} restarts<span *ngIf="pod.node"> • {{ pod.node }}</span>
+            </div>
           </div>
-        </div>
-        <button
-          type="button"
-          pButton
-          class="p-button-text p-button-sm pod-shell-menu__action"
-          (click)="openShellForPod(pod)">
-          <i class="pi pi-desktop"></i>
-          <span i18n="@@diagram.openShell">Open shell</span>
-        </button>
-      </li>
-    </ul>
-  </ng-container>
-</p-overlayPanel>
-
-<app-pod-shell-dialog
-  [(visible)]="podShellDialogVisible"
-  [namespace]="activeShellTarget?.namespace || null"
-  [podName]="activeShellTarget?.podName || null"
-  [containerName]="activeShellTarget?.containerName || null"
-  (closed)="onShellDialogClosed()">
-</app-pod-shell-dialog>
-
-<p-dialog
-  header="Design with Local AI"
-  i18n-header="@@diagram.aiDialogHeader"
-  [(visible)]="aiDialogVisible"
-  [modal]="true"
-  [dismissableMask]="!aiLoading"
-  [closable]="!aiLoading"
-  [style]="{ width: '520px' }"
-  (onHide)="closeAiDialog()">
-  <div class="diagram-ai-dialog">
-    <p class="diagram-ai-dialog__hint" i18n="@@diagram.aiDialogHint">
-      Describe the architecture blocks you need. The assistant will propose nodes and links you can add to the canvas.
-    </p>
-    <textarea
-      pInputTextarea
-      [(ngModel)]="aiPrompt"
-      [autoResize]="true"
-      rows="4"
-      i18n-placeholder="@@diagram.aiPromptPlaceholder"
-      placeholder="Example: Create a web deployment with two replicas, a service, and a configmap for environment variables.">
-    </textarea>
-
-    <div *ngIf="aiError" class="diagram-ai-dialog__error">
-      {{ aiError }}
-    </div>
-
-    <div *ngIf="aiSuggestions.length" class="diagram-ai-dialog__preview">
-      <h4 i18n="@@diagram.suggestedBlocks">Suggested blocks</h4>
-      <ul>
-        <li *ngFor="let suggestion of aiSuggestions">
-          <span class="diagram-ai-dialog__node">
-            <strong>{{ suggestion.name }}</strong>
-            <span>({{ suggestion.type }})</span>
-          </span>
-          <span *ngIf="suggestion.description" class="diagram-ai-dialog__description">
-            {{ suggestion.description }}
-          </span>
-          <div *ngIf="suggestion.links?.length" class="diagram-ai-dialog__links">
-            <span i18n="@@diagram.linksLabel">Links:</span>
-            <span *ngFor="let link of suggestion.links; let i = index">
-              {{ link?.type || 'relatesTo' }} → {{ link?.target || 'unknown' }}<span
-              *ngIf="i < (suggestion.links?.length ?? 0) - 1">, </span>
-            </span>
+          <div class="pod-shell-menu__buttons">
+            <button type="button" pButton class="p-button-text p-button-sm" icon="pi pi-align-left" title="Logs"
+                    (click)="emitLogs(pod, node)"></button>
+            <button *ngIf="!readOnly" type="button" pButton class="p-button-text p-button-sm" icon="pi pi-desktop" title="Open shell"
+                    (click)="emitShell(pod, node)"></button>
+            <button *ngIf="canRestartPods(node)" type="button" pButton class="p-button-text p-button-sm p-button-danger"
+                    icon="pi pi-refresh" title="Restart pod (delete it, the controller recreates it)"
+                    (click)="emitRestartPod(pod)"></button>
           </div>
         </li>
       </ul>
-    </div>
-  </div>
-
-  <ng-template pTemplate="footer">
-    <button
-      pButton
-      type="button"
-      label="Cancel"
-      i18n-label="@@common.cancel"
-      class="p-button-text"
-      [disabled]="aiLoading"
-      (click)="closeAiDialog()">
-    </button>
-    <button
-      pButton
-      type="button"
-      label="Ask AI"
-      i18n-label="@@diagram.askAi"
-      icon="pi pi-sparkles"
-      class="p-button-outlined"
-      [disabled]="aiLoading"
-      (click)="submitAiPrompt()">
-    </button>
-    <button
-      pButton
-      type="button"
-      label="Add To Diagram"
-      i18n-label="@@diagram.addToDiagram"
-      icon="pi pi-plus"
-      [disabled]="!aiSuggestions.length || aiLoading"
-      (click)="applyAiSuggestions()">
-    </button>
-    <p-progressSpinner
-      *ngIf="aiLoading"
-      styleClass="diagram-ai-dialog__spinner"
-      strokeWidth="4"
-      [style]="{ width: '30px', height: '30px' }">
-    </p-progressSpinner>
-  </ng-template>
-</p-dialog>
-
-<p-dialog
-  header="Chat with Local AI"
-  i18n-header="@@diagram.chatDialogHeader"
-  [(visible)]="chatDialogVisible"
-  [modal]="true"
-  [dismissableMask]="!chatLoading"
-  [closable]="!chatLoading"
-  [style]="{ width: '520px' }"
-  (onHide)="closeChatDialog()">
-  <div class="diagram-ai-chat">
-    <div class="diagram-ai-chat__messages">
-      <div
-        *ngFor="let message of chatMessages"
-        class="diagram-ai-chat__message"
-        [ngClass]="{
-          'diagram-ai-chat__message--user': message.role === 'user',
-          'diagram-ai-chat__message--assistant': message.role === 'assistant',
-          'diagram-ai-chat__message--system': message.role === 'system',
-          'diagram-ai-chat__message--error': message.error
-        }">
-        <div class="diagram-ai-chat__message-meta">
-          <span class="diagram-ai-chat__message-role">{{ message.role }}</span>
-          <span class="diagram-ai-chat__message-time">{{ message.timestamp | date:'shortTime' }}</span>
-        </div>
-        <div class="diagram-ai-chat__message-content">
-          {{ message.content }}
-        </div>
-      </div>
-    </div>
-    <textarea
-      pInputTextarea
-      [(ngModel)]="chatInput"
-      [ngModelOptions]="{ standalone: true }"
-      [autoResize]="true"
-      rows="3"
-      i18n-placeholder="@@diagram.chatPlaceholder"
-      placeholder="Ask about architecture, resource configuration, or best practices..."
-      [disabled]="chatLoading">
-    </textarea>
-  </div>
-  <ng-template pTemplate="footer">
-    <button
-      pButton
-      type="button"
-      label="Close"
-      i18n-label="@@common.close"
-      class="p-button-text"
-      [disabled]="chatLoading || importingFromChat"
-      (click)="closeChatDialog()">
-    </button>
-    <button
-      pButton
-      type="button"
-      label="Import Reply"
-      i18n-label="@@diagram.importReply"
-      icon="pi pi-upload"
-      class="p-button-outlined"
-      [disabled]="!canImportLastAssistantReply() || importingFromChat || chatLoading"
-      (click)="importLastAssistantMessage()">
-    </button>
-    <button
-      pButton
-      type="button"
-      label="Send"
-      i18n-label="@@common.send"
-      icon="pi pi-send"
-      [disabled]="!chatInput.trim() || chatLoading || importingFromChat"
-      (click)="sendChatMessage()">
-    </button>
-    <p-progressSpinner
-      *ngIf="chatLoading || importingFromChat"
-      styleClass="diagram-ai-dialog__spinner"
-      strokeWidth="4"
-      [style]="{ width: '30px', height: '30px' }">
-    </p-progressSpinner>
-  </ng-template>
-</p-dialog>
-
-<p-dialog
-  header="Namespace YAML"
-  i18n-header="@@diagram.namespaceYamlHeader"
-  [(visible)]="clusterYamlDialogVisible"
-  [modal]="true"
-  [dismissableMask]="!clusterYamlLoading"
-  [closable]="!clusterYamlLoading"
-  [style]="{ width: '620px' }"
-  (onHide)="clusterYamlDialogVisible = false">
-  <div class="diagram-yaml-dialog">
-    <p class="diagram-ai-dialog__hint" *ngIf="clusterYamlMode === 'import'" i18n="@@diagram.yamlImportHint">
-      Paste Kubernetes manifests separated by <code>---</code> and choose whether to replace or add to the diagram.
-    </p>
-    <div class="diagram-yaml-dialog__mode" *ngIf="clusterYamlMode === 'import'">
-      <label for="cluster-import-mode" class="diagram-yaml-dialog__mode-label" i18n="@@diagram.importModeLabel">Import mode</label>
-      <p-dropdown
-        inputId="cluster-import-mode"
-        [options]="clusterYamlImportModeOptions"
-        [(ngModel)]="clusterYamlImportMode"
-        [ngModelOptions]="{ standalone: true }"
-        optionLabel="label"
-        optionValue="value"
-        [disabled]="clusterYamlLoading">
-      </p-dropdown>
-    </div>
-    <div class="diagram-yaml-dialog__actions" *ngIf="clusterYamlMode === 'import'">
-      <button
-        pButton
-        type="button"
-        label="Select YAML file"
-        i18n-label="@@diagram.selectYamlFile"
-        icon="pi pi-folder-open"
-        class="p-button-outlined diagram-yaml-dialog__file-btn"
-        (click)="yamlFileInput?.click()">
-      </button>
-      <input #yamlFileInput type="file" accept=".yml,.yaml,text/yaml" multiple hidden (change)="onYamlFileSelected($event)" />
-      <span class="diagram-yaml-dialog__file-name" *ngIf="clusterYamlFileName">{{ clusterYamlFileName }}</span>
-    </div>
-    <div class="diagram-yaml-dialog__mode" *ngIf="clusterYamlMode === 'export'">
-      <label for="cluster-export-mode" class="diagram-yaml-dialog__mode-label" i18n="@@diagram.exportAsLabel">Export as</label>
-      <p-dropdown
-        inputId="cluster-export-mode"
-        [options]="clusterExportModeOptions"
-        [ngModel]="clusterExportMode"
-        [ngModelOptions]="{ standalone: true }"
-        optionLabel="label"
-        optionValue="value"
-        [disabled]="clusterYamlLoading"
-        (onChange)="handleExportModeChange($event.value)">
-      </p-dropdown>
-    </div>
-    <p class="diagram-ai-dialog__hint" *ngIf="clusterYamlMode === 'export' && clusterExportMode === 'FLAT_YAML'" i18n="@@diagram.flatYamlExportHint">
-      Copy or download the manifests below (<code>---</code> separated) to recreate this diagram later.
-    </p>
-    <p class="diagram-ai-dialog__hint" *ngIf="clusterYamlMode === 'export' && clusterExportMode === 'HELM_CHART'" i18n="@@diagram.helmExportHint">
-      Download a Helm chart ZIP that contains <code>Chart.yaml</code>, <code>values.yaml</code>, and templated manifests.
-    </p>
-    <ng-container [ngSwitch]="clusterExportMode">
-      <textarea
-        *ngSwitchCase="'FLAT_YAML'"
-        pInputTextarea
-        [(ngModel)]="clusterYamlText"
-        [ngModelOptions]="{ standalone: true }"
-        [autoResize]="false"
-        [readonly]="true"
-        rows="12"
-        class="diagram-yaml-textarea">
-      </textarea>
-      <div *ngSwitchCase="'HELM_CHART'" class="diagram-yaml-dialog__helm">
-        <p class="diagram-yaml-dialog__helm-description" i18n="@@diagram.helmDescription">
-          Use the download button below to save the generated chart and install it with <code>helm install</code>.
-        </p>
-        <p class="diagram-yaml-dialog__helm-file" *ngIf="clusterYamlFileName">
-          Ready: <strong>{{ clusterYamlFileName }}</strong>
-        </p>
-      </div>
     </ng-container>
-    <div *ngIf="clusterYamlError" class="diagram-ai-dialog__error">
-      {{ clusterYamlError }}
-    </div>
-  </div>
-
-  <ng-template pTemplate="footer">
-    <button
-      pButton
-      type="button"
-      label="Cancel"
-      i18n-label="@@common.cancel"
-      class="p-button-text"
-      [disabled]="clusterYamlLoading"
-      (click)="clusterYamlDialogVisible = false">
-    </button>
-    <button
-      *ngIf="clusterYamlMode === 'import'"
-      pButton
-      type="button"
-      label="Import"
-      i18n-label="@@common.import"
-      icon="pi pi-upload"
-      [disabled]="clusterYamlLoading || !clusterYamlText.trim()"
-      (click)="importClusterYaml()">
-    </button>
-    <ng-container *ngIf="clusterYamlMode === 'export' && clusterExportMode === 'FLAT_YAML'">
-      <button
-        pButton
-        type="button"
-        label="Copy"
-        i18n-label="@@common.copy"
-        icon="pi pi-copy"
-        class="p-button-outlined"
-        [disabled]="clusterYamlLoading || !clusterYamlText"
-        (click)="copyExportedYaml()">
-      </button>
-      <button
-        pButton
-        type="button"
-        label="Download"
-        i18n-label="@@common.download"
-        icon="pi pi-download"
-        [disabled]="clusterYamlLoading || !clusterYamlText"
-        (click)="downloadExportedYaml()">
-      </button>
-    </ng-container>
-    <ng-container *ngIf="clusterYamlMode === 'export' && clusterExportMode === 'HELM_CHART'">
-      <button
-        pButton
-        type="button"
-        label="Download Chart"
-        i18n-label="@@diagram.downloadChart"
-        icon="pi pi-download"
-        [disabled]="clusterYamlLoading || !helmChartBlob"
-        (click)="downloadHelmChart()">
-      </button>
-    </ng-container>
-    <p-progressSpinner
-      *ngIf="clusterYamlLoading"
-      styleClass="diagram-ai-dialog__spinner"
-      strokeWidth="4"
-      [style]="{ width: '30px', height: '30px' }">
-    </p-progressSpinner>
-  </ng-template>
-</p-dialog>
+  </ng-container>
+</p-overlayPanel>

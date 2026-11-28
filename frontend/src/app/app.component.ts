@@ -17,18 +17,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { ToolbarService } from './services/toolbar.service';
-import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { MenuItem } from 'primeng/api';
-import { Menu } from 'primeng/menu';
-import { Store } from '@ngrx/store';
-import * as actions from './store/actions/actions';
-import { Observable, Subscription, combineLatest, filter, map, shareReplay, startWith } from 'rxjs';
-import { Button, ButtonAction, ButtonMenuItem } from './model/button.interface';
-import { HeaderContext } from './layout/header/header.component';
-import { getCurrentCluster } from './store/selectors/selectors';
-import { Cluster } from './model/cluster.class';
+import { Subscription, filter } from 'rxjs';
+import { KubeExplorerService } from './services/kube-explorer.service';
 
 @Component({
   selector: 'app-root',
@@ -38,96 +30,56 @@ import { Cluster } from './model/cluster.class';
 export class AppComponent implements OnInit, OnDestroy {
 
   title = 'Izykube';
-  displaySidebar = true;
-  buttons$!: Observable<Button[]>;
-  clusterContext$!: Observable<HeaderContext>;
-  currentRoute = '/';
-  selectedNamespace: string | null = null;
   sidebarCollapsed = false;
-  @ViewChild('toolbarMenu') toolbarMenu?: Menu;
-  menuItems: MenuItem[] = [];
-  private route$!: Observable<string>;
+  namespaces: string[] = [];
+  namespacesLoading = false;
+  namespacesError: string | null = null;
+  activeNamespace: string | null = null;
+  connected: boolean | null = null;
+  readOnly = false;
   private routeSub?: Subscription;
 
-  constructor(
-    private router: Router,
-    public toolBarService: ToolbarService,
-    private store: Store,
-  ) {}
+  constructor(private router: Router, private kube: KubeExplorerService) {}
 
   ngOnInit(): void {
-    this.buttons$ = this.toolBarService.buttons$;
-    this.route$ = this.router.events.pipe(
-      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
-      map((event: NavigationEnd) => event.urlAfterRedirects || event.url),
-      startWith(this.router.url || '/'),
-      shareReplay({ bufferSize: 1, refCount: true })
-    );
-
-    this.clusterContext$ = combineLatest([
-      this.store.select(getCurrentCluster),
-      this.route$
-    ]).pipe(
-      map(([cluster, route]: [Cluster | undefined, string]) => {
-        const inDiagram = route.includes('cluster-editor');
-        return {
-          clusterName: null,
-          namespace: inDiagram ? (cluster?.nameSpace || cluster?.name || 'default') : null,
-          diagramName: null,
-          showContext: inDiagram
-        };
-      })
-    );
-
-    this.routeSub = this.route$.subscribe(route => {
-      this.currentRoute = route;
-      this.selectedNamespace = this.extractNamespaceFromRoute(route);
-    });
-  }
-
-
-  navigate(route: string) {
-    this.router.navigateByUrl(route);
-  }
-
-  performAction(action: string | ButtonAction[]): void {
-    if (typeof action === 'string' && action) {
-      this.store.dispatch(actions.setCurrentAction({ action }));
-    }
-  }
-
-  openActions(event: MouseEvent, items: ButtonMenuItem[] | undefined): void {
-    if (!this.toolbarMenu) {
-      return;
-    }
-    this.menuItems = this.buildMenuItems(items);
-    this.toolbarMenu.model = this.menuItems;
-    this.toolbarMenu.toggle(event);
-  }
-
-
-  buildMenuItems(items: ButtonMenuItem[] | undefined): MenuItem[] {
-    if (!items) {
-      return [];
-    }
-    return items.map(item => ({
-      label: item.label,
-      icon: item.icon,
-      command: () => this.performAction(item.action)
-    }));
-  }
-
-  handleSidebarCollapseChange(collapsed: boolean): void {
-    this.sidebarCollapsed = collapsed;
+    this.routeSub = this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd)
+    ).subscribe(event => this.activeNamespace = this.extractNamespace(event.urlAfterRedirects || event.url));
+    this.kube.getCapabilities().subscribe({ next: capabilities => this.readOnly = capabilities.readOnly, error: () => undefined });
+    this.loadNamespaces();
   }
 
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
   }
 
-  private extractNamespaceFromRoute(route: string): string | null {
-    const [pathOnly] = route.split('?');
-    const match = pathOnly.match(/^\/namespaces\/([^/]+)\/versions/);
+  loadNamespaces(): void {
+    this.namespacesLoading = true;
+    this.kube.getNamespaces().subscribe({
+      next: namespaces => {
+        this.namespaces = namespaces;
+        this.namespacesError = null;
+        this.namespacesLoading = false;
+        this.connected = true;
+      },
+      error: error => {
+        this.namespacesLoading = false;
+        this.connected = false;
+        this.namespacesError = error?.error?.message || 'Unable to list namespaces.';
+      }
+    });
+  }
+
+  openNamespace(namespace: string): void {
+    this.router.navigate(['/namespaces', namespace]);
+  }
+
+  handleSidebarCollapseChange(collapsed: boolean): void {
+    this.sidebarCollapsed = collapsed;
+  }
+
+  private extractNamespace(url: string): string | null {
+    const match = url.split('?')[0].match(/^\/namespaces\/([^/]+)/);
     if (!match?.[1]) {
       return null;
     }
@@ -137,5 +89,4 @@ export class AppComponent implements OnInit, OnDestroy {
       return match[1];
     }
   }
-
 }
