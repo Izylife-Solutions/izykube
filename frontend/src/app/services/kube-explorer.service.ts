@@ -38,6 +38,14 @@ export class KubeExplorerService {
     return this.http.get<Topology>(`${this.baseUrl}/topology`);
   }
 
+  /** Read-only YAML of an object (Secret values are redacted by the server). */
+  getManifest(kind: string, name: string): Observable<string> {
+    return this.http.get(
+      `${this.baseUrl}/manifests/${encodeURIComponent(kind)}/${encodeURIComponent(name)}`,
+      { responseType: 'text' }
+    );
+  }
+
   getWorkloadPods(kind: string, name: string): Observable<PodSummary[]> {
     return this.http.get<PodSummary[]>(
       `${this.baseUrl}/workloads/${encodeURIComponent(kind)}/${encodeURIComponent(name)}/pods`

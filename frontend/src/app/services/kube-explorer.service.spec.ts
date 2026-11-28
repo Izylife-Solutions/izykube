@@ -55,6 +55,15 @@ describe('KubeExplorerService', () => {
     req.flush({ namespace: 'shop', generatedAt: '', nodes: [], links: [], warnings: [] });
   });
 
+  it('reads the manifest of an object as text', () => {
+    service.getManifest('deployment', 'web').subscribe(yaml => expect(yaml).toContain('kind: Deployment'));
+
+    const req = httpMock.expectOne('/api/kube/manifests/deployment/web');
+    expect(req.request.method).toBe('GET');
+    expect(req.request.responseType).toBe('text');
+    req.flush('kind: Deployment');
+  });
+
   it('lists the pods behind a workload', () => {
     service.getWorkloadPods('deployment', 'web').subscribe();
 

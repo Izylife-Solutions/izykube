@@ -139,19 +139,41 @@
 
     <div class="diagram-legend" *ngIf="legendVisible" (click)="$event.stopPropagation()">
       <div class="diagram-legend__title">
-        Relationships
+        Legend
         <button type="button" class="diagram-legend__close" title="Hide legend" (click)="legendVisible = false">
           <i class="pi pi-times"></i>
         </button>
       </div>
-      <div class="diagram-legend__row" *ngFor="let type of linkTypes">
+
+      <div class="diagram-legend__section" *ngIf="legendKinds.length">Objects</div>
+      <div class="diagram-legend__kinds">
+        <div class="diagram-legend__kind" *ngFor="let item of legendKinds">
+          <i *ngIf="isPrimeIcon(item.icon); else legendImage" [ngClass]="item.icon" class="diagram-legend__icon"></i>
+          <ng-template #legendImage><img [src]="item.icon" alt="" class="diagram-legend__icon diagram-legend__icon--img"></ng-template>
+          <span>{{ item.label }}</span>
+        </div>
+      </div>
+
+      <div class="diagram-legend__section">Arrows</div>
+      <div class="diagram-legend__row">
         <svg width="46" height="10" aria-hidden="true">
-          <line x1="2" y1="5" x2="38" y2="5" stroke="lightblue" stroke-width="3"
-                [attr.stroke-dasharray]="type === 'Use' ? '6 3' : type === 'Owns' ? '2 4' : null"></line>
+          <line x1="2" y1="5" x2="38" y2="5" stroke="lightblue" stroke-width="3"></line>
           <path d="M38 1 L44 5 L38 9 z" fill="lightblue"></path>
         </svg>
-        <span>{{ linkTitles[type] }}</span>
+        <span>depends on</span>
       </div>
+      <div class="diagram-legend__row">
+        <svg width="46" height="10" aria-hidden="true">
+          <line x1="2" y1="5" x2="38" y2="5" stroke="lightblue" stroke-width="3" stroke-dasharray="6 3"></line>
+          <path d="M38 1 L44 5 L38 9 z" fill="lightblue"></path>
+        </svg>
+        <span>uses (calls another Service)</span>
+      </div>
+
+      <div class="diagram-legend__section">Status</div>
+      <div class="diagram-legend__row"><span class="diagram-legend__swatch diagram-legend__swatch--bad"></span> needs attention</div>
+      <div class="diagram-legend__row"><i class="pi pi-sync diagram-legend__icon"></i> in progress (rollout, starting, stopping)</div>
+      <div class="diagram-legend__hint">Scroll to pan · Ctrl/⌘ + scroll to zoom · Space + drag</div>
     </div>
     <button *ngIf="!legendVisible" type="button" pButton class="p-button-sm diagram-legend-toggle" icon="pi pi-info-circle"
             label="Legend" (click)="legendVisible = true; $event.stopPropagation()"></button>
@@ -242,6 +264,12 @@
 
     <div class="node-panel__detail" *ngIf="isActive(node)"><i class="pi pi-sync pi-spin"></i> In progress</div>
 
+    <div class="node-panel__actions" *ngIf="manifestTarget(node)">
+      <button pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-file"
+              [label]="node.kind === 'container' ? 'Show workload manifest' : 'Show manifest'"
+              (click)="showManifest(node)"></button>
+    </div>
+
     <ng-container *ngIf="canListPods(node)">
       <div class="node-panel__section">Pods</div>
       <div class="pod-shell-menu" *ngIf="overlayPodsLoading">
@@ -265,3 +293,24 @@
     </ng-container>
   </ng-container>
 </p-overlayPanel>
+
+<!-- Read-only manifest (Secret values are redacted by the server) -->
+<p-dialog
+  [(visible)]="manifest.visible"
+  [header]="manifest.title"
+  [modal]="true"
+  [dismissableMask]="true"
+  [draggable]="false"
+  [style]="{ width: 'min(820px, 92vw)' }"
+  styleClass="manifest-dialog">
+  <div class="manifest-dialog__loading" *ngIf="manifest.loading">
+    <p-progressSpinner strokeWidth="4" [style]="{ width: '28px', height: '28px' }"></p-progressSpinner>
+  </div>
+  <div class="manifest-dialog__error" *ngIf="manifest.error">{{ manifest.error }}</div>
+  <pre class="manifest-dialog__yaml" *ngIf="!manifest.loading && !manifest.error">{{ manifest.yaml }}</pre>
+  <ng-template pTemplate="footer">
+    <span class="manifest-dialog__note">Read-only. Secret values are never shown.</span>
+    <button pButton type="button" class="p-button-sm p-button-outlined" [icon]="manifest.copied ? 'pi pi-check' : 'pi pi-copy'"
+            [label]="manifest.copied ? 'Copied' : 'Copy'" [disabled]="!manifest.yaml" (click)="copyManifest()"></button>
+  </ng-template>
+</p-dialog>

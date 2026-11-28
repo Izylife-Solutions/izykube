@@ -27,7 +27,9 @@ import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.OwnerReference;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodStatus;
+import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.utils.Serialization;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -36,14 +38,16 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Read-only lookups behind a diagram block: the pods a workload currently runs.
+ * Read-only lookups behind a diagram block: the pods a workload currently runs and its manifest.
  */
 @Service
 @RequiredArgsConstructor
@@ -75,6 +79,67 @@ public class KubernetesExplorerService {
                 .map(this::mapPod)
                 .sorted(Comparator.comparing(PodSummaryDTO::name))
                 .toList();
+    }
+
+    /**
+     * The object's manifest as YAML, without managedFields and the last-applied annotation.
+     * Secret values are replaced by {@value #REDACTED}: the browser never receives them.
+     */
+    public String getManifest(String kind, String namespace, String name) {
+        if (!StringUtils.hasText(kind) || !StringUtils.hasText(name)) {
+            throw new IllegalArgumentException("Kind and name are required.");
+        }
+        HasMetadata resource = switch (kind.trim().toLowerCase(Locale.ROOT)) {
+            case "pod" -> kubernetesClient.pods().inNamespace(namespace).withName(name).get();
+            case "deployment" -> kubernetesClient.apps().deployments().inNamespace(namespace).withName(name).get();
+            case "statefulset" -> kubernetesClient.apps().statefulSets().inNamespace(namespace).withName(name).get();
+            case "daemonset" -> kubernetesClient.apps().daemonSets().inNamespace(namespace).withName(name).get();
+            case "job" -> kubernetesClient.batch().v1().jobs().inNamespace(namespace).withName(name).get();
+            case "cronjob" -> kubernetesClient.batch().v1().cronjobs().inNamespace(namespace).withName(name).get();
+            case "service" -> kubernetesClient.services().inNamespace(namespace).withName(name).get();
+            case "configmap" -> kubernetesClient.configMaps().inNamespace(namespace).withName(name).get();
+            case "secret" -> redact(kubernetesClient.secrets().inNamespace(namespace).withName(name).get());
+            case "pvc" -> kubernetesClient.persistentVolumeClaims().inNamespace(namespace).withName(name).get();
+            case "serviceaccount" -> kubernetesClient.serviceAccounts().inNamespace(namespace).withName(name).get();
+            case "role" -> kubernetesClient.rbac().roles().inNamespace(namespace).withName(name).get();
+            case "rolebinding" -> kubernetesClient.rbac().roleBindings().inNamespace(namespace).withName(name).get();
+            case "ingress" -> kubernetesClient.network().v1().ingresses().inNamespace(namespace).withName(name).get();
+            case "networkpolicy" -> kubernetesClient.network().v1().networkPolicies().inNamespace(namespace).withName(name).get();
+            case "hpa" -> kubernetesClient.autoscaling().v2().horizontalPodAutoscalers().inNamespace(namespace).withName(name).get();
+            case "pdb" -> kubernetesClient.policy().v1().podDisruptionBudget().inNamespace(namespace).withName(name).get();
+            default -> throw new IllegalArgumentException("No manifest is available for kind " + kind);
+        };
+        if (resource == null) {
+            throw new ResourceNotFoundException(kind + " " + name + " not found in namespace " + namespace);
+        }
+        if (resource.getMetadata() != null) {
+            resource.getMetadata().setManagedFields(null);
+            if (resource.getMetadata().getAnnotations() != null) {
+                // kubectl apply keeps the whole applied object here, Secret values included
+                resource.getMetadata().getAnnotations().remove("kubectl.kubernetes.io/last-applied-configuration");
+            }
+        }
+        return Serialization.asYaml(resource);
+    }
+
+    static final String REDACTED = "<redacted>";
+
+    static Secret redact(Secret secret) {
+        if (secret == null) {
+            return null;
+        }
+        secret.setData(redactValues(secret.getData()));
+        secret.setStringData(redactValues(secret.getStringData()));
+        return secret;
+    }
+
+    private static Map<String, String> redactValues(Map<String, String> values) {
+        if (values == null) {
+            return null;
+        }
+        Map<String, String> redacted = new LinkedHashMap<>();
+        values.keySet().forEach(key -> redacted.put(key, REDACTED));
+        return redacted;
     }
 
     private List<Pod> podsControlledBy(String namespace, String ownerKind, Set<String> ownerNames) {
@@ -132,6 +197,12 @@ public class KubernetesExplorerService {
             return Math.max(duration.getSeconds(), 0) + "s";
         } catch (DateTimeParseException exception) {
             return "-";
+        }
+    }
+
+    public static class ResourceNotFoundException extends RuntimeException {
+        public ResourceNotFoundException(String message) {
+            super(message);
         }
     }
 }

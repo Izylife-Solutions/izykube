@@ -59,6 +59,12 @@ public class KubernetesExplorerController {
                 .body(topologyService.getTopology(viewerProperties.getNamespace()));
     }
 
+    @GetMapping(value = "/manifests/{kind}/{name}", produces = "text/plain")
+    public ResponseEntity<String> getManifest(@PathVariable String kind, @PathVariable String name) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(explorerService.getManifest(kind, viewerProperties.getNamespace(), name));
+    }
+
     @GetMapping("/workloads/{kind}/{name}/pods")
     public ResponseEntity<List<PodSummaryDTO>> getWorkloadPods(@PathVariable String kind, @PathVariable String name) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

@@ -64,14 +64,27 @@ export interface DiagramFilters {
   policies: boolean;
 }
 
-const LINK_TITLES: Record<TopologyLinkType, string> = {
-  Expose: 'Expose: Service → workload / Ingress / VirtualService, ConfigMap/Secret → user, workload → volume',
-  Use: 'Use: workload uses another Service (DB, API)',
-  Container: 'Container: workload runs this container',
-  serviceAccountBinding: 'ServiceAccount binding: workload runs as this ServiceAccount',
-  appliesTo: 'Applies to: RoleBinding → Role / ServiceAccount, HPA / PDB / NetworkPolicy → workload',
-  Owns: 'Owns: controller creates this object (CronJob → Job, custom resource → objects)'
+/** Verb shown in an arrow's tooltip. Only two arrow styles: solid = dependency, dashed = use. */
+const LINK_VERBS: Record<TopologyLinkType, string> = {
+  Expose: 'depends on',
+  Use: 'uses',
+  Container: 'runs',
+  serviceAccountBinding: 'runs as',
+  appliesTo: 'applies to',
+  Owns: 'creates'
 };
+
+/** Kinds the server can return a manifest for. */
+const MANIFEST_KINDS = new Set([
+  'pod', 'deployment', 'statefulset', 'daemonset', 'job', 'cronjob', 'service', 'configmap', 'secret', 'pvc',
+  'serviceaccount', 'role', 'rolebinding', 'ingress', 'networkpolicy', 'hpa', 'pdb'
+]);
+
+export interface LegendKind {
+  kind: string;
+  label: string;
+  icon: string;
+}
 
 const KIND_LABELS: Record<string, string> = {
   service: 'Service',
@@ -133,8 +146,11 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
   minimapVisible = true;
   legendVisible = true;
   readonly minimapSize = { width: 240, height: 170 };
-  readonly linkTitles = LINK_TITLES;
-  readonly linkTypes = Object.keys(LINK_TITLES) as TopologyLinkType[];
+  /** Kinds drawn right now, for the legend. */
+  legendKinds: LegendKind[] = [];
+
+  manifest: { visible: boolean; title: string; yaml: string; loading: boolean; error: string | null; copied: boolean } =
+    { visible: false, title: '', yaml: '', loading: false, error: null, copied: false };
 
   overlayPods: PodSummary[] = [];
   overlayPodsLoading = false;
@@ -145,10 +161,13 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
   private draggedIds = new Set<string>();
   private matchIds: Set<string> | null = null;
   private panStart = { x: 0, y: 0, offsetX: 0, offsetY: 0 };
+  /** Figma-style: while Space is held, dragging anywhere (nodes included) pans the view. */
+  private spaceHeld = false;
   private isDraggingMinimap = false;
+  private readonly minimapPreferenceKey = 'diagram:minimap:visible';
   private suppressClick = false;
   private podsSubscription?: Subscription;
-  private readonly minimapPreferenceKey = 'diagram:minimap:visible';
+  private manifestSubscription?: Subscription;
   private readonly listeners: Array<() => void> = [];
   private fitPending = false;
   /** True until the user pans, zooms or drags: the view keeps fitting the diagram when the canvas resizes. */
@@ -202,6 +221,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     this.resizeObserver?.disconnect();
     this.listeners.forEach(remove => remove());
     this.podsSubscription?.unsubscribe();
+    this.manifestSubscription?.unsubscribe();
   }
 
   // ------------------------------------------------------------------ model
@@ -235,6 +255,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     if (this.selectedNode) {
       this.selectedNode = this.nodes.find(node => node.id === this.selectedNode!.id) ?? null;
     }
+    this.legendKinds = this.computeLegendKinds();
     this.matchIds = this.computeMatches();
     this.links = visibleLinks.map(link => ({ ...link, x1: 0, y1: 0, x2: 0, y2: 0 }));
     this.updateLinkGeometry();
@@ -243,6 +264,13 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
       this.fitPending = false;
       setTimeout(() => this.fitToView(), 0);
     }
+  }
+
+  private computeLegendKinds(): LegendKind[] {
+    const present = new Set(this.nodes.map(node => node.kind as string));
+    return Object.keys(KIND_LABELS)
+      .filter(kind => present.has(kind))
+      .map(kind => ({ kind, label: KIND_LABELS[kind], icon: this.iconService.getIconPath(kind) || 'pi pi-box' }));
   }
 
   private isKindVisible(node: TopologyNode): boolean {
@@ -311,17 +339,12 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     const from = parseNodeId(link.from);
     const to = parseNodeId(link.to);
     const describe = (kind: string, name: string) => `${KIND_LABELS[kind] ?? kind} ${name.split('/').pop()}`;
-    return `${link.type}: ${describe(from.kind, from.name)} → ${describe(to.kind, to.name)}`;
+    return `${describe(from.kind, from.name)} ${LINK_VERBS[link.type] ?? '→'} ${describe(to.kind, to.name)}`;
   }
 
+  /** Solid = dependency, dashed = use (a workload calling another Service). */
   linkDash(link: TopologyLink): string | null {
-    if (link.type === 'Use') {
-      return '6 3';
-    }
-    if (link.type === 'Owns') {
-      return '2 4';
-    }
-    return null;
+    return link.type === 'Use' ? '6 3' : null;
   }
 
   nodeBorder(node: DiagramNode): string {
@@ -453,6 +476,49 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     this.nodeOverlay?.hide();
   }
 
+  /** Object whose manifest a node shows: containers show their workload's manifest. */
+  manifestTarget(node: TopologyNode): { kind: string; name: string } | null {
+    if (node.status === 'missing' || (node.kind === 'role' && node.role === 'ClusterRole')) {
+      return null;
+    }
+    const target = node.kind === 'container' && node.owner ? parseNodeId(node.owner) : parseNodeId(node.id);
+    return MANIFEST_KINDS.has(target.kind) ? target : null;
+  }
+
+  showManifest(node: TopologyNode): void {
+    const target = this.manifestTarget(node);
+    if (!target) {
+      return;
+    }
+    this.nodeOverlay?.hide();
+    this.manifestSubscription?.unsubscribe();
+    this.manifest = { visible: true, title: `${KIND_LABELS[target.kind] ?? target.kind} ${target.name}`, yaml: '', loading: true, error: null, copied: false };
+    this.manifestSubscription = this.kubeExplorerService.getManifest(target.kind, target.name).pipe(
+      finalize(() => {
+        this.manifest = { ...this.manifest, loading: false };
+        this.cdr.markForCheck();
+      })
+    ).subscribe({
+      next: yaml => this.manifest = { ...this.manifest, yaml },
+      error: error => {
+        let message = 'Unable to load the manifest.';
+        try {
+          message = JSON.parse(error?.error)?.message || message;
+        } catch {
+          // body is not JSON
+        }
+        this.manifest = { ...this.manifest, error: message };
+      }
+    });
+  }
+
+  copyManifest(): void {
+    navigator.clipboard?.writeText(this.manifest.yaml).then(() => {
+      this.manifest = { ...this.manifest, copied: true };
+      this.cdr.markForCheck();
+    });
+  }
+
   canListPods(node: TopologyNode): boolean {
     return node.hasPods || node.kind === 'container' && !!node.owner && parseNodeId(node.owner).kind !== 'cronjob';
   }
@@ -563,6 +629,9 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     if (!node) {
       return;
     }
+    if (this.spaceHeld || this.isPanning) {
+      return;
+    }
     const scale = this.viewportState.scale || 1;
     this.autoFit = false;
     node.x += event.dx / scale;
@@ -584,12 +653,26 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     this.updateSurfaceSize();
   }
 
+  /**
+   * Figma-style navigation: wheel / two-finger scroll pans (Shift: horizontal), Ctrl/Cmd + wheel and
+   * trackpad pinch zoom at the cursor, Space + drag or middle-button drag pans from anywhere,
+   * dragging the empty canvas pans too. Keys: Shift+1 fit, Shift+0 100%, Ctrl/Cmd +/- zoom.
+   */
   private initializePanAndZoom(): void {
     const viewportEl = this.diagramCanvas.nativeElement;
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
-      if (event.button !== 0 || !target || target.closest('.diagram-node, .diagram-minimap, .diagram-toolbar, .diagram-legend, .minimap-toggle')) {
+      if (!target || target.closest('.diagram-toolbar, .diagram-legend, .diagram-legend-toggle, .diagram-minimap, .minimap-toggle')) {
         return;
+      }
+      const panAnywhere = event.button === 1 || (event.button === 0 && this.spaceHeld);
+      const panCanvas = event.button === 0 && !target.closest('.diagram-node');
+      if (!panAnywhere && !panCanvas) {
+        return;
+      }
+      if (panAnywhere) {
+        event.preventDefault();
+        event.stopPropagation();
       }
       this.isPanning = true;
       this.panStart = { x: event.clientX, y: event.clientY, offsetX: this.viewportState.offsetX, offsetY: this.viewportState.offsetY };
@@ -621,19 +704,80 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
       }
     };
     const onWheel = (event: WheelEvent) => {
-      if ((event.target as HTMLElement | null)?.closest('.diagram-minimap, .diagram-legend')) {
+      if ((event.target as HTMLElement | null)?.closest('.diagram-legend, .diagram-minimap')) {
         return;
       }
       event.preventDefault();
-      const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015));
-      this.zone.run(() => this.zoomAt(event.clientX, event.clientY, factor));
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewportEl.clientHeight : 1;
+      if (event.ctrlKey || event.metaKey) {
+        // Ctrl/Cmd + wheel, and trackpad pinch (reported as ctrl + wheel): zoom at the cursor
+        const factor = Math.exp(-event.deltaY * unit * 0.01);
+        this.zone.run(() => this.zoomAt(event.clientX, event.clientY, factor));
+        return;
+      }
+      // Wheel / two-finger scroll: pan; Shift turns a vertical wheel into horizontal panning
+      const dx = (event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX) * unit;
+      const dy = (event.shiftKey && !event.deltaX ? 0 : event.deltaY) * unit;
+      this.autoFit = false;
+      this.viewportState.offsetX -= dx;
+      this.viewportState.offsetY -= dy;
+      this.applyViewportTransform();
+      this.zone.run(() => this.updateViewportRect());
+    };
+    const isTyping = (event: KeyboardEvent) =>
+      !!(event.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]');
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isTyping(event)) {
+        return;
+      }
+      if (event.code === 'Space') {
+        event.preventDefault();
+        if (!this.spaceHeld) {
+          this.spaceHeld = true;
+          viewportEl.classList.add('space-pan');
+        }
+      } else if (event.shiftKey && event.code === 'Digit1') {
+        this.zone.run(() => this.refit());
+      } else if (event.shiftKey && event.code === 'Digit0') {
+        this.zone.run(() => this.zoomAtCenter(1 / this.viewportState.scale));
+      } else if ((event.ctrlKey || event.metaKey) && (event.key === '+' || event.key === '=')) {
+        event.preventDefault();
+        this.zone.run(() => this.zoomIn());
+      } else if ((event.ctrlKey || event.metaKey) && event.key === '-') {
+        event.preventDefault();
+        this.zone.run(() => this.zoomOut());
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'Space') {
+        this.spaceHeld = false;
+        viewportEl.classList.remove('space-pan');
+      }
+    };
+    const onBlur = () => {
+      this.spaceHeld = false;
+      viewportEl.classList.remove('space-pan');
+    };
+    // The browser's middle-click autoscroll would fight the pan
+    const onMouseDown = (event: MouseEvent) => {
+      if (event.button === 1) {
+        event.preventDefault();
+      }
     };
     viewportEl.addEventListener('pointerdown', onPointerDown);
     viewportEl.addEventListener('pointermove', onPointerMove);
     viewportEl.addEventListener('pointerup', onPointerUp);
     viewportEl.addEventListener('pointercancel', onPointerUp);
     viewportEl.addEventListener('wheel', onWheel, { passive: false });
+    viewportEl.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
     this.listeners.push(
+      () => viewportEl.removeEventListener('mousedown', onMouseDown),
+      () => window.removeEventListener('keydown', onKeyDown),
+      () => window.removeEventListener('keyup', onKeyUp),
+      () => window.removeEventListener('blur', onBlur),
       () => viewportEl.removeEventListener('pointerdown', onPointerDown),
       () => viewportEl.removeEventListener('pointermove', onPointerMove),
       () => viewportEl.removeEventListener('pointerup', onPointerUp),

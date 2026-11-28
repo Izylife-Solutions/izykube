@@ -19,6 +19,7 @@
 
 package com.izylife.izykube.web;
 
+import com.izylife.izykube.services.KubernetesExplorerService;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -34,6 +35,11 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+    @ExceptionHandler(KubernetesExplorerService.ResourceNotFoundException.class)
+    public ResponseEntity<Map<String, String>> notFound(KubernetesExplorerService.ResourceNotFoundException ex) {
+        return error(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> badRequest(IllegalArgumentException ex) {
