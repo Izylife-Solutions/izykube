@@ -37,7 +37,7 @@ check-ns:
 	@$(KCTL) get namespace "$(NS)" >/dev/null 2>&1 || { echo "ERROR: namespace '$(NS)' does not exist on context '$(KUBE_CONTEXT)'" >&2; exit 1; }
 
 build: ## Build the IzyKube image (IMAGE, default izykube:dev)
-	docker build -q -t $(IMAGE) .
+	docker build -t $(IMAGE) .
 
 deploy: check-ns ## Build and install IzyKube into namespace NS (sudo for the k3s image import)
 	@if [ "$(LOAD)" = k3s ]; then \
