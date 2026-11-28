@@ -148,6 +148,8 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
   readonly minimapSize = { width: 240, height: 170 };
   /** Kinds drawn right now, for the legend. */
   legendKinds: LegendKind[] = [];
+  /** Badges drawn right now, for the legend. */
+  legendBadges: { label: string; title: string }[] = [];
 
   manifest: { visible: boolean; title: string; yaml: string; loading: boolean; error: string | null; copied: boolean } =
     { visible: false, title: '', yaml: '', loading: false, error: null, copied: false };
@@ -256,6 +258,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
       this.selectedNode = this.nodes.find(node => node.id === this.selectedNode!.id) ?? null;
     }
     this.legendKinds = this.computeLegendKinds();
+    this.legendBadges = this.computeLegendBadges();
     this.matchIds = this.computeMatches();
     this.links = visibleLinks.map(link => ({ ...link, x1: 0, y1: 0, x2: 0, y2: 0 }));
     this.updateLinkGeometry();
@@ -271,6 +274,22 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     return Object.keys(KIND_LABELS)
       .filter(kind => present.has(kind))
       .map(kind => ({ kind, label: KIND_LABELS[kind], icon: this.iconService.getIconPath(kind) || 'pi pi-box' }));
+  }
+
+  private computeLegendBadges(): { label: string; title: string }[] {
+    const badges = new Map<string, string>();
+    this.nodes.forEach(node => {
+      [this.getContainerBadge(node), this.getWorkloadBadge(node), this.getServiceBadge(node), this.getAccessPolicyBadge(node)]
+        .forEach(badge => {
+          if (badge && !badges.has(badge.label)) {
+            badges.set(badge.label, badge.title);
+          }
+        });
+      if (this.showReplicaBadge(node) && !badges.has('n')) {
+        badges.set('n', 'Number of replicas (shown when more than 1)');
+      }
+    });
+    return Array.from(badges, ([label, title]) => ({ label, title }));
   }
 
   private isKindVisible(node: TopologyNode): boolean {

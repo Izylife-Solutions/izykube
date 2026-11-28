@@ -549,6 +549,19 @@ svg line.diagram-link {
   height: 14px;
 }
 
+.diagram-legend__badge {
+  flex: 0 0 auto;
+  min-width: 22px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #f97316;
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+
 .diagram-legend__swatch {
   display: inline-block;
   width: 16px;

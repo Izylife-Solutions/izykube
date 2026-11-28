@@ -154,6 +154,16 @@
         </div>
       </div>
 
+      <ng-container *ngIf="legendBadges.length">
+        <div class="diagram-legend__section">Badges</div>
+        <div class="diagram-legend__kinds">
+          <div class="diagram-legend__kind" *ngFor="let badge of legendBadges" [title]="badge.title">
+            <span class="diagram-legend__badge">{{ badge.label }}</span>
+            <span>{{ badge.title }}</span>
+          </div>
+        </div>
+      </ng-container>
+
       <div class="diagram-legend__section">Arrows</div>
       <div class="diagram-legend__row">
         <svg width="46" height="10" aria-hidden="true">
