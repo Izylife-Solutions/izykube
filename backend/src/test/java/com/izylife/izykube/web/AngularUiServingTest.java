@@ -23,7 +23,6 @@ import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 
 import com.izylife.izykube.configuration.CorsProperties;
 import com.izylife.izykube.configuration.WebConfig;
@@ -57,7 +56,7 @@ class AngularUiServingTest {
     void setUp() {
         context = new AnnotationConfigWebApplicationContext();
         context.setServletContext(new MockServletContext());
-        context.register(TestConfig.class, WebConfig.class, FallBackController.class);
+        context.register(TestConfig.class, WebConfig.class, SpaForwardingController.class);
         context.refresh();
 
         mockMvc = MockMvcBuilders.webAppContextSetup(context).build();
@@ -74,14 +73,21 @@ class AngularUiServingTest {
     void shouldServeSpaIndexAtRoot() throws Exception {
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
-                .andExpect(forwardedUrl("/index.html"));
+                .andExpect(content().contentTypeCompatibleWith("text/html"))
+                .andExpect(content().string(containsString("<app-root")));
     }
 
     @Test
     void shouldServeSpaIndexForAngularRoutes() throws Exception {
-        mockMvc.perform(get("/namespaces/overview"))
+        mockMvc.perform(get("/some/angular-route"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/html"))
                 .andExpect(content().string(containsString("<app-root")));
+    }
+
+    @Test
+    void shouldAnswer404ForUnknownApiPaths() throws Exception {
+        mockMvc.perform(get("/api/kube/namespaces"))
+                .andExpect(status().isNotFound());
     }
 }

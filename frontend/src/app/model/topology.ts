@@ -58,7 +58,8 @@ export interface TopologyNode {
   detail?: string | null;
   role?: string | null;
   owner?: string | null;
-  restartable: boolean;
+  /** Activity indicator: rolling out, pods starting or terminating, job running. */
+  active: boolean;
   hasPods: boolean;
 }
 
@@ -87,8 +88,8 @@ export interface PodSummary {
   age: string;
 }
 
-export interface ViewerCapabilities {
-  readOnly: boolean;
+export interface ViewerInfo {
+  namespace: string;
 }
 
 /** Kind used by the API for the object behind a node (containers resolve to their owner). */

@@ -39,8 +39,5 @@ app:
       - http://0.0.0.0:*
       - http://[::1]:*
   viewer:
-    # When true, the UI only observes the cluster: restart, pod delete,
-    # shell and YAML apply endpoints are refused.
-    read-only: ${IZYKUBE_READ_ONLY:false}
-    # Namespaces hidden from the namespace list (comma separated).
-    hidden-namespaces: ${IZYKUBE_HIDDEN_NAMESPACES:}
+    # Namespace to diagram. Empty = the namespace this pod runs in (in-cluster ServiceAccount).
+    namespace: ${IZYKUBE_NAMESPACE:}

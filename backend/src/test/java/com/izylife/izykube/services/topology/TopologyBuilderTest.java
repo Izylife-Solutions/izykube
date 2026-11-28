@@ -93,6 +93,59 @@ class TopologyBuilderTest {
     }
 
     @Test
+    void flagsActivityWhileAWorkloadRollsOutButNotWhenSteadyOrFailing() {
+        TopologyDTO steady = build(snapshot()
+                .deployments(List.of(deployment("web", 1, 1, webPodSpec())))
+                .replicaSets(List.of(replicaSet("web-7d9", "web")))
+                .pods(List.of(pod("web-7d9-a", "ReplicaSet", "web-7d9", Map.of("app", "web"), true))));
+        assertThat(node(steady, "deployment/web").active()).isFalse();
+
+        // Rollout: the new pod is starting while the old one is still serving
+        TopologyDTO rolling = build(snapshot()
+                .deployments(List.of(deployment("web", 1, 1, webPodSpec())))
+                .replicaSets(List.of(replicaSet("web-7d9", "web"), replicaSet("web-8e0", "web")))
+                .pods(List.of(pod("web-7d9-a", "ReplicaSet", "web-7d9", Map.of("app", "web"), true),
+                        pod("web-8e0-a", "ReplicaSet", "web-8e0", Map.of("app", "web"), false))));
+        assertThat(node(rolling, "deployment/web").active()).isTrue();
+        assertThat(node(rolling, "deployment/web").healthy()).isTrue();
+
+        // Terminating pod
+        Pod terminating = pod("web-7d9-a", "ReplicaSet", "web-7d9", Map.of("app", "web"), true);
+        terminating.getMetadata().setDeletionTimestamp("2026-11-28T10:00:00Z");
+        TopologyDTO stopping = build(snapshot()
+                .deployments(List.of(deployment("web", 1, 1, webPodSpec())))
+                .replicaSets(List.of(replicaSet("web-7d9", "web")))
+                .pods(List.of(terminating)));
+        assertThat(node(stopping, "deployment/web").active()).isTrue();
+
+        // A crashing pod is unhealthy, not "in progress"
+        Pod crashing = pod("web-7d9-a", "ReplicaSet", "web-7d9", Map.of("app", "web"), false);
+        crashing.getStatus().setContainerStatuses(List.of(new ContainerStatusBuilder().withName("app").withReady(false)
+                .withRestartCount(3).withNewState().withNewWaiting().withReason("CrashLoopBackOff").endWaiting().endState().build()));
+        TopologyDTO failing = build(snapshot()
+                .deployments(List.of(deployment("web", 1, 0, webPodSpec())))
+                .replicaSets(List.of(replicaSet("web-7d9", "web")))
+                .pods(List.of(crashing)));
+        assertThat(node(failing, "deployment/web").active()).isFalse();
+        assertThat(node(failing, "deployment/web").healthy()).isFalse();
+    }
+
+    @Test
+    void flagsRunningJobsAsActive() {
+        PodSpec jobSpec = new PodSpecBuilder().addNewContainer().withName("task").withImage("task:1").endContainer().build();
+        TopologyDTO topology = build(snapshot()
+                .jobs(List.of(new JobBuilder().withNewMetadata().withName("migrate").endMetadata()
+                                .withNewSpec().withNewTemplate().withSpec(jobSpec).endTemplate().endSpec()
+                                .withNewStatus().withActive(1).endStatus().build(),
+                        new JobBuilder().withNewMetadata().withName("seed").endMetadata()
+                                .withNewSpec().withNewTemplate().withSpec(jobSpec).endTemplate().endSpec()
+                                .withNewStatus().withSucceeded(1).addNewCondition().withType("Complete").withStatus("True").endCondition()
+                                .endStatus().build())));
+        assertThat(node(topology, "job/migrate").active()).isTrue();
+        assertThat(node(topology, "job/seed").active()).isFalse();
+    }
+
+    @Test
     void marksMissingReferencesAndCrashingPodsAsUnhealthy() {
         Pod crashing = pod("web-7d9-a", "ReplicaSet", "web-7d9", Map.of("app", "web"), false);
         crashing.getStatus().setContainerStatuses(List.of(new ContainerStatusBuilder().withName("app").withReady(false)

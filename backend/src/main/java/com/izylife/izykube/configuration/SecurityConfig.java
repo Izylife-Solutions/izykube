@@ -58,7 +58,6 @@ public class SecurityConfig {
         }
 
         if (path.startsWith("/api")
-                || path.startsWith("/authenticate")
                 || path.startsWith("/api-docs")
                 || path.startsWith("/swagger-ui")) {
             return false;
@@ -101,7 +100,8 @@ public class SecurityConfig {
                                 "/3rdpartylicenses.txt",
                                 "/manifest.webmanifest").permitAll()
                         .requestMatchers("/error").permitAll()
-                        .requestMatchers("/authenticate", "/api/**", "/api-docs/**", "/ws/**").permitAll()
+                        // The viewer is read-only: the API only answers GET.
+                        .requestMatchers(HttpMethod.GET, "/api/**", "/api-docs/**").permitAll()
                         .requestMatchers(PathRequest.toStaticResources().atCommonLocations()).permitAll()
                         .requestMatchers(SPA_ROUTE_MATCHER).permitAll()
                         .anyRequest().authenticated()
@@ -110,8 +110,6 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 );
 
-        // Additional configurations can be added here
-
         return http.build();
     }
 
@@ -119,7 +117,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(corsProperties.getAllowedOriginPatterns());
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
 

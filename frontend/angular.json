@@ -41,14 +41,9 @@
               "node_modules/bootstrap/dist/css/bootstrap.min.css",
               "src/styles.scss"
             ],
-            "scripts": [
-              "node_modules/gojs/release/go.js"
-            ],
+            "scripts": [],
             "allowedCommonJsDependencies": [
               "interactjs",
-              "@xterm/xterm",
-              "@xterm/addon-fit",
-              "ace-builds",
               "quill-delta"
             ]
           },

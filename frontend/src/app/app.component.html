@@ -17,25 +17,12 @@
   along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 
-<div class="app-shell" [class.app-shell--sidebar-collapsed]="sidebarCollapsed">
-  <app-header [namespace]="activeNamespace" [connected]="connected" [readOnly]="readOnly"></app-header>
+<div class="app-shell">
+  <app-header [namespace]="namespace" [connected]="connected"></app-header>
 
-  <div class="app-shell__body">
-    <app-sidebar
-      [collapsed]="sidebarCollapsed"
-      [namespaces]="namespaces"
-      [activeNamespace]="activeNamespace"
-      [loading]="namespacesLoading"
-      [error]="namespacesError"
-      (selectNamespace)="openNamespace($event)"
-      (reload)="loadNamespaces()"
-      (collapseChange)="handleSidebarCollapseChange($event)">
-    </app-sidebar>
-
-    <main class="app-shell__content">
-      <router-outlet></router-outlet>
-    </main>
-  </div>
+  <main class="app-shell__content">
+    <router-outlet></router-outlet>
+  </main>
 
   <p-toast position="bottom-center"></p-toast>
 </div>

@@ -67,7 +67,7 @@
       <div
         *ngFor="let node of nodes; trackBy: trackNode"
         class="diagram-node"
-        [class.diagram-node--affected]="isRestarting(node)"
+        [class.diagram-node--affected]="isActive(node)"
         [class.diagram-node--unhealthy]="!node.healthy"
         [class.diagram-node--dimmed]="isDimmed(node)"
         [style.position]="'absolute'"
@@ -88,7 +88,7 @@
         [attr.title]="nodeTooltip(node)"
         (click)="onNodeClick($event, node)">
 
-        <div class="diagram-node__status" *ngIf="isRestarting(node)">
+        <div class="diagram-node__status" *ngIf="isActive(node)" title="In progress: rolling out, starting or terminating">
           <i class="pi pi-sync pi-spin"></i>
         </div>
 
@@ -216,7 +216,7 @@
   </div>
 </div>
 
-<!-- Node panel: details, rollout restart, YAML, and the pods behind the block (logs, shell, restart) -->
+<!-- Node panel (read-only): details and the pods behind the block -->
 <p-overlayPanel
   #nodeOverlay
   [dismissable]="true"
@@ -240,13 +240,7 @@
     </div>
     <div class="node-panel__detail" *ngIf="node.detail">{{ node.detail }}</div>
 
-    <div class="node-panel__actions">
-      <button *ngIf="canRestart(node)" pButton type="button" class="p-button-sm" icon="pi pi-replay"
-              [label]="isRestarting(node) ? 'Restarting…' : 'Rollout restart'" [disabled]="isRestarting(node)"
-              (click)="emitRestart(node)"></button>
-      <button *ngIf="canShowYaml(node)" pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-file"
-              [label]="readOnly ? 'View YAML' : 'YAML'" (click)="emitYaml(node)"></button>
-    </div>
+    <div class="node-panel__detail" *ngIf="isActive(node)"><i class="pi pi-sync pi-spin"></i> In progress</div>
 
     <ng-container *ngIf="canListPods(node)">
       <div class="node-panel__section">Pods</div>
@@ -265,15 +259,6 @@
             <div class="pod-shell-menu__status">
               {{ pod.status }} • {{ pod.ready }} ready • {{ pod.restarts }} restarts<span *ngIf="pod.node"> • {{ pod.node }}</span>
             </div>
-          </div>
-          <div class="pod-shell-menu__buttons">
-            <button type="button" pButton class="p-button-text p-button-sm" icon="pi pi-align-left" title="Logs"
-                    (click)="emitLogs(pod, node)"></button>
-            <button *ngIf="!readOnly" type="button" pButton class="p-button-text p-button-sm" icon="pi pi-desktop" title="Open shell"
-                    (click)="emitShell(pod, node)"></button>
-            <button *ngIf="canRestartPods(node)" type="button" pButton class="p-button-text p-button-sm p-button-danger"
-                    icon="pi pi-refresh" title="Restart pod (delete it, the controller recreates it)"
-                    (click)="emitRestartPod(pod)"></button>
           </div>
         </li>
       </ul>

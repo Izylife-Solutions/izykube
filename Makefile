@@ -7,66 +7,62 @@
 # published by the Free Software Foundation, either version 3 of the
 # License, or (at your option) any later version.
 
+# Deploy IzyKube into a namespace and open its dashboard:
+#   make deploy NS=ssi-demo      build the image, load it into k3s, install IzyKube in ssi-demo
+#   make dashboard NS=ssi-demo   port-forward to http://localhost:8090 and open the browser
+#   make undeploy NS=ssi-demo    remove IzyKube from ssi-demo (nothing else in it is touched)
+# IzyKube only diagrams the namespace it runs in, with a namespace-scoped read-only Role.
+# The cluster itself is not managed here (local k3s: make -C ../common up).
 SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
 
-TF ?= terraform
-CLUSTER_ROOT := terraform/cluster
-ADDONS_ROOT := terraform/addons
-KUBECONFIG := .izykube/config
-HOST_KUBECONFIG := .izykube/host-config
-K3S_CONTAINER ?= izykube-k3s
-LEGACY_CONTAINERS ?= k3d-izyregistry
-TF_PLAN_ARGS ?=
-TF_APPLY_ARGS ?=
-TF_DESTROY_ARGS ?=
+NS           ?=
+KUBECONFIG   ?= $(HOME)/.kube/config
+KUBE_CONTEXT ?= k3s
+IMAGE        ?= izykube:dev
+# k3s: import the locally built image into the k3s containerd (sudo). none: IMAGE is pulled from a registry.
+LOAD         ?= k3s
+PORT         ?= 8090
+OPEN         ?= 1
+KCTL         := kubectl --kubeconfig $(KUBECONFIG) --context $(KUBE_CONTEXT)
 
-.PHONY: init plan apply destroy app cleanup-docker wait-k3s check-kubeconfig
+.PHONY: help build deploy dashboard undeploy status test check-ns
 
-init:
-	$(TF) -chdir=$(CLUSTER_ROOT) init
-	$(TF) -chdir=$(ADDONS_ROOT) init
+help: ## List targets
+	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
-check-kubeconfig:
-	@test -s "$(KUBECONFIG)" && test -s "$(HOST_KUBECONFIG)" || \
-		{ echo "ERROR: k3s kubeconfigs are missing; run 'make apply' for the cluster first." >&2; exit 1; }
+check-ns:
+	@[ -n "$(NS)" ] || { echo "ERROR: set the namespace, e.g. make $(MAKECMDGOALS) NS=ssi-demo" >&2; exit 1; }
+	@$(KCTL) get --raw /readyz >/dev/null 2>&1 || { echo "ERROR: context '$(KUBE_CONTEXT)' is not reachable (local k3s: make -C ../common up)" >&2; exit 1; }
+	@$(KCTL) get namespace "$(NS)" >/dev/null 2>&1 || { echo "ERROR: namespace '$(NS)' does not exist on context '$(KUBE_CONTEXT)'" >&2; exit 1; }
 
-wait-k3s:
-	@timeout 300 bash -c '\
-		until [[ "$$(docker inspect -f '\''{{.State.Health.Status}}'\'' $(K3S_CONTAINER) 2>/dev/null)" == healthy ]] && \
-		      [[ -s "$(KUBECONFIG)" ]] && [[ -s "$(HOST_KUBECONFIG)" ]]; do \
-			status="$$(docker inspect -f '\''{{.State.Health.Status}}'\'' $(K3S_CONTAINER) 2>/dev/null || true)"; \
-			if [[ "$$status" == unhealthy ]]; then \
-				docker logs --tail 100 $(K3S_CONTAINER) >&2; exit 1; \
-			fi; \
-			sleep 2; \
-		done'
+build: ## Build the IzyKube image (IMAGE, default izykube:dev)
+	docker build -q -t $(IMAGE) .
 
-plan: init
-	$(TF) -chdir=$(CLUSTER_ROOT) plan $(TF_PLAN_ARGS)
-	$(MAKE) check-kubeconfig
-	$(TF) -chdir=$(ADDONS_ROOT) plan $(TF_PLAN_ARGS)
-
-apply: init
-	$(TF) -chdir=$(CLUSTER_ROOT) apply $(TF_APPLY_ARGS)
-	$(MAKE) wait-k3s
-	$(TF) -chdir=$(ADDONS_ROOT) apply $(TF_APPLY_ARGS)
-
-app: wait-k3s
-	@if docker ps --format '{{.Names}}' | rg -qx 'mongo-host'; then \
-		echo "Stopping mongo-host to release port 27017 (volumes are preserved)..."; \
-		docker stop mongo-host; \
+deploy: check-ns ## Build and install IzyKube into namespace NS (sudo for the k3s image import)
+	@if [ "$(LOAD)" = k3s ]; then \
+	  $(MAKE) --no-print-directory build; \
+	  echo "Importing $(IMAGE) into k3s containerd"; \
+	  docker save $(IMAGE) | sudo k3s ctr images import - >/dev/null; \
 	fi
-	docker compose up -d --build mongo ollama izykube
+	sed -e 's#__NAMESPACE__#$(NS)#g' -e 's#__IMAGE__#$(IMAGE)#g' deploy/izykube.yaml | $(KCTL) apply -f -
+	# same tag on every build: restart so the new image is used
+	$(KCTL) -n $(NS) rollout restart deployment/izykube >/dev/null
+	$(KCTL) -n $(NS) rollout status deployment/izykube --timeout=180s
+	@echo "IzyKube is running in $(NS): make dashboard NS=$(NS)"
 
-cleanup-docker:
-	docker compose down --remove-orphans
-	@for name in $(LEGACY_CONTAINERS); do \
-		if docker container inspect "$$name" >/dev/null 2>&1; then \
-			echo "Removing legacy container $$name..."; \
-			docker container rm -f "$$name"; \
-		fi; \
-	done
+dashboard: check-ns ## Port-forward the IzyKube dashboard of NS to http://localhost:PORT (default 8090) and open it
+	@$(KCTL) -n $(NS) get service izykube >/dev/null 2>&1 || { echo "ERROR: IzyKube is not deployed in $(NS): make deploy NS=$(NS)" >&2; exit 1; }
+	@echo "IzyKube dashboard for $(NS): http://localhost:$(PORT)   (Ctrl+C to stop)"
+	@if [ "$(OPEN)" = 1 ] && command -v xdg-open >/dev/null; then (sleep 2; xdg-open http://localhost:$(PORT) >/dev/null 2>&1) & fi
+	$(KCTL) -n $(NS) port-forward service/izykube $(PORT):80
 
-destroy: init cleanup-docker
-	$(TF) -chdir=$(ADDONS_ROOT) destroy $(TF_DESTROY_ARGS)
-	$(TF) -chdir=$(CLUSTER_ROOT) destroy $(TF_DESTROY_ARGS)
+undeploy: check-ns ## Remove IzyKube from namespace NS (only its own objects)
+	sed -e 's#__NAMESPACE__#$(NS)#g' -e 's#__IMAGE__#$(IMAGE)#g' deploy/izykube.yaml | $(KCTL) delete --ignore-not-found -f -
+
+status: check-ns ## IzyKube pod and service in NS
+	$(KCTL) -n $(NS) get deploy,pods,svc -l app.kubernetes.io/name=izykube
+
+test: ## Backend and frontend unit tests
+	./mvnw -B -ntp -q -pl backend test
+	cd frontend && npm test -- --watch=false --browsers=ChromeHeadless

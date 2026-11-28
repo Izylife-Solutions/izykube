@@ -43,8 +43,8 @@
       <i class="pi pi-circle-fill"></i>
       {{ connected ? 'Cluster connected' : 'Cluster unreachable' }}
     </span>
-    <span class="app-header__connection app-header__connection--muted" *ngIf="readOnly" title="Actions on the cluster are disabled">
-      <i class="pi pi-lock"></i> read-only
+    <span class="app-header__connection app-header__connection--muted" title="IzyKube only reads the namespace: it never changes anything">
+      <i class="pi pi-eye"></i> read-only
     </span>
   </div>
 </header>

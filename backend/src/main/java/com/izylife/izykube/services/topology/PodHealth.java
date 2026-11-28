@@ -56,6 +56,19 @@ public final class PodHealth {
                 .anyMatch(c -> "Ready".equalsIgnoreCase(c.getType()) && "True".equalsIgnoreCase(c.getStatus()));
     }
 
+    /**
+     * Activity indicator: the pod is terminating, or still starting (not ready yet, not finished,
+     * and not failing: a failing pod is reported as unhealthy instead).
+     */
+    public static boolean isTransitioning(Pod pod) {
+        if (pod.getMetadata() != null && pod.getMetadata().getDeletionTimestamp() != null) {
+            return true;
+        }
+        String phase = phase(pod);
+        boolean finished = "Succeeded".equalsIgnoreCase(phase) || "Failed".equalsIgnoreCase(phase);
+        return !finished && !isReady(pod) && failureReason(pod).isEmpty();
+    }
+
     public static String phase(Pod pod) {
         return Optional.ofNullable(pod.getStatus()).map(PodStatus::getPhase).orElse("Unknown");
     }

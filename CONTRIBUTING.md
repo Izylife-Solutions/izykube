@@ -50,11 +50,10 @@ This project and everyone participating in it is governed by the [IzyKube Code o
 ### Development Environment Setup
 
 1. **Prerequisites**:
-   - Java 17 or higher
+   - Java 21
    - Node.js 18 or higher
-   - Angular CLI
    - Docker
-   - Terraform (`make apply` provisions the local k3s cluster and registry)
+   - kubectl and a cluster to deploy into (the Makefile defaults to context `k3s` in `~/.kube/config`)
 
 2. **Local Development Setup**:
    ```bash

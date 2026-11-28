@@ -22,10 +22,8 @@ import { RouterModule, Routes } from '@angular/router';
 import { KubeTopologyComponent } from './kube-topology/kube-topology.component';
 
 const routes: Routes = [
-  { path: '', redirectTo: '/namespaces', pathMatch: 'full' },
-  { path: 'namespaces', component: KubeTopologyComponent },
-  { path: 'namespaces/:namespace', component: KubeTopologyComponent },
-  { path: '**', redirectTo: '/namespaces' }
+  { path: '', component: KubeTopologyComponent, pathMatch: 'full' },
+  { path: '**', redirectTo: '' }
 ];
 
 @NgModule({

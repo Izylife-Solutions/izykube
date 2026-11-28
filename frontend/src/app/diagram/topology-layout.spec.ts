@@ -21,7 +21,7 @@ import { TopologyLink, TopologyNode } from '../model/topology';
 import { layoutTopology } from './topology-layout';
 
 function node(id: string, kind: any, owner?: string): TopologyNode {
-  return { id, kind, name: id.split('/').pop()!, status: '', healthy: true, restartable: false, hasPods: false, owner };
+  return { id, kind, name: id.split('/').pop()!, status: '', healthy: true, active: false, hasPods: false, owner };
 }
 
 function link(from: string, to: string, type: any): TopologyLink {

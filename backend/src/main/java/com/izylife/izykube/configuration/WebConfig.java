@@ -45,7 +45,7 @@ public class WebConfig implements WebMvcConfigurer {
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
                 .allowedOriginPatterns(corsProperties.getAllowedOriginPatterns().toArray(String[]::new))
-                .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+                .allowedMethods("GET", "OPTIONS")
                 .allowCredentials(true);
     }
 
@@ -81,7 +81,11 @@ public class WebConfig implements WebMvcConfigurer {
                     @Override
                     protected Resource getResource(String resourcePath, Resource location) throws IOException {
                         Resource requestedResource = location.createRelative(resourcePath);
-                        return requestedResource.exists() && requestedResource.isReadable() ? requestedResource
+                        if (requestedResource.exists() && requestedResource.isReadable()) {
+                            return requestedResource;
+                        }
+                        // Unknown API paths are 404s, not the Angular page.
+                        return resourcePath.startsWith("api/") || resourcePath.startsWith("api-docs/") ? null
                                 : new ClassPathResource("/static/index.html");
                     }
                 });

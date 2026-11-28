@@ -229,7 +229,10 @@ public final class TopologyBuilder {
         String status = desired == 0 ? "scaled to 0" : ready + "/" + desired + " ready";
         int restarts = pods.stream().mapToInt(PodHealth::restarts).sum();
         String info = joinNonBlank(detail, restarts > 0 ? restarts + " restarts" : null, pods.size() + " pods");
-        put(new TopologyNodeDTO(nodeId, kind, name(workload), status, healthy, reason, desired, ready, info, null, null, true, true));
+        // Rolling out / scaling: pods starting or terminating, or a pod count that does not match yet.
+        boolean active = podFailure.isEmpty()
+                && (pods.stream().anyMatch(PodHealth::isTransitioning) || pods.size() != desired);
+        put(new TopologyNodeDTO(nodeId, kind, name(workload), status, healthy, reason, desired, ready, info, null, null, active, true));
     }
 
     private void addCronJob(CronJob cronJob) {
@@ -263,7 +266,7 @@ public final class TopologyBuilder {
         boolean healthy = failedCondition.isEmpty();
         String reason = failedCondition.map(c -> Optional.ofNullable(c.getReason()).orElse("Failed")).orElse(null);
         put(new TopologyNodeDTO(nodeId, "job", name(job), state, healthy, reason, null, null,
-                succeeded + " succeeded · " + failed + " failed", null, null, false, true));
+                succeeded + " succeeded · " + failed + " failed", null, null, failedCondition.isEmpty() && active > 0, true));
         if (!cronJobOwnedJobs.contains(name(job))) {
             addContainers(nodeId, template(job.getSpec() == null ? null : job.getSpec().getTemplate()));
         } else {
@@ -282,7 +285,7 @@ public final class TopologyBuilder {
                 Optional.ofNullable(pod.getSpec()).map(PodSpec::getNodeName).map(n -> "node " + n).orElse(null),
                 PodHealth.restarts(pod) > 0 ? PodHealth.restarts(pod) + " restarts" : null);
         put(new TopologyNodeDTO(nodeId, "pod", name(pod), !failure.isEmpty() ? failure : phase, ok, reason,
-                null, null, detail, null, null, false, true));
+                null, null, detail, null, null, PodHealth.isTransitioning(pod), true));
         addContainers(nodeId, pod.getSpec());
     }
 

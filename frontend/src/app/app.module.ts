@@ -21,11 +21,8 @@ import { NgModule } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { HttpClientModule } from '@angular/common/http';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
-import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
-import { DropdownModule } from 'primeng/dropdown';
 import { InputTextModule } from 'primeng/inputtext';
 import { OverlayPanelModule } from 'primeng/overlaypanel';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
@@ -36,22 +33,14 @@ import { AppComponent } from './app.component';
 import { DiagramComponent } from './diagram/diagram.component';
 import { KubeTopologyComponent } from './kube-topology/kube-topology.component';
 import { HeaderComponent } from './layout/header/header.component';
-import { SidebarComponent } from './layout/sidebar/sidebar.component';
-import { PodLogsDialogComponent } from './pod-logs-dialog/pod-logs-dialog.component';
-import { PodShellDialogComponent } from './pod-shell-dialog/pod-shell-dialog.component';
-import { ResourceYamlDialogComponent } from './resource-yaml-dialog/resource-yaml-dialog.component';
 import { SharedModule } from './shared/shared.module';
 
 @NgModule({
   declarations: [
     AppComponent,
     HeaderComponent,
-    SidebarComponent,
     KubeTopologyComponent,
-    DiagramComponent,
-    ResourceYamlDialogComponent,
-    PodShellDialogComponent,
-    PodLogsDialogComponent
+    DiagramComponent
   ],
   imports: [
     SharedModule,
@@ -60,16 +49,13 @@ import { SharedModule } from './shared/shared.module';
     HttpClientModule,
     AppRoutingModule,
     ButtonModule,
-    ConfirmDialogModule,
-    DialogModule,
-    DropdownModule,
     InputTextModule,
     OverlayPanelModule,
     ProgressSpinnerModule,
     ToastModule,
     TooltipModule
   ],
-  providers: [MessageService, ConfirmationService],
+  providers: [MessageService],
   bootstrap: [AppComponent]
 })
 export class AppModule { }

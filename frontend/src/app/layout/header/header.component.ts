@@ -28,7 +28,6 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 export class HeaderComponent {
   @Input() namespace: string | null = null;
   @Input() connected: boolean | null = null;
-  @Input() readOnly = false;
 
   readonly namespaceLabel = $localize`:@@common.namespaceWithColon:Namespace:`;
 }

@@ -39,57 +39,26 @@ describe('KubeExplorerService', () => {
     httpMock.verify();
   });
 
-  it('calls the pod endpoint', () => {
-    service.getPod('default', 'mypod').subscribe();
+  it('reads the namespace it is deployed in', () => {
+    service.getInfo().subscribe(info => expect(info.namespace).toBe('shop'));
 
-    const req = httpMock.expectOne('/api/v1/namespaces/default/pods/mypod');
+    const req = httpMock.expectOne('/api/kube/info');
     expect(req.request.method).toBe('GET');
-    req.flush({});
+    req.flush({ namespace: 'shop' });
   });
 
-  it('calls the pod logs endpoint with container and tail', () => {
-    service.getPodLogs('default', 'mypod', 'app', 123).subscribe();
+  it('loads the topology', () => {
+    service.getTopology().subscribe();
 
-    const req = httpMock.expectOne(r =>
-      r.url === '/api/v1/namespaces/default/pods/mypod/log'
-      && r.params.get('container') === 'app'
-      && r.params.get('tailLines') === '123'
-    );
-    expect(req.request.method).toBe('GET');
-    req.flush('');
-  });
-
-  it('loads the topology of a namespace', () => {
-    service.getTopology('shop').subscribe();
-
-    const req = httpMock.expectOne('/api/kube/namespaces/shop/topology');
+    const req = httpMock.expectOne('/api/kube/topology');
     expect(req.request.method).toBe('GET');
     req.flush({ namespace: 'shop', generatedAt: '', nodes: [], links: [], warnings: [] });
   });
 
-  it('requests a rollout restart for a workload', () => {
-    service.restartWorkload('deployment', 'shop', 'web').subscribe();
+  it('lists the pods behind a workload', () => {
+    service.getWorkloadPods('deployment', 'web').subscribe();
 
-    const req = httpMock.expectOne('/api/kube/workloads/deployment/shop/web/restart');
-    expect(req.request.method).toBe('POST');
-    req.flush(null);
-  });
-
-  it('restarts a pod by deleting it', () => {
-    service.restartPod('shop', 'web-1').subscribe();
-
-    const req = httpMock.expectOne('/api/kube/pods/shop/web-1');
-    expect(req.request.method).toBe('DELETE');
-    req.flush(null);
-  });
-
-  it('calls the pod events endpoint', () => {
-    service.getPodEvents('default', 'mypod').subscribe();
-
-    const req = httpMock.expectOne(r =>
-      r.url === '/api/v1/namespaces/default/events'
-      && (r.params.get('fieldSelector') || '').includes('involvedObject.name=mypod')
-    );
+    const req = httpMock.expectOne('/api/kube/workloads/deployment/web/pods');
     expect(req.request.method).toBe('GET');
     req.flush([]);
   });

@@ -112,13 +112,6 @@ jobs:
             exit 1
           fi
 
-      - name: Ensure secrets are not exported with stringData in frontend manifest generator
-        run: |
-          if grep -n "stringData" frontend/src/app/services/config-bundle-manifest.service.ts; then
-            echo "Found forbidden stringData usage in manifest generator."
-            exit 1
-          fi
-
   docker-publish:
     name: Docker Publish
     needs: [backend, frontend, quality-gates]

@@ -29,13 +29,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PathVariable;
 
 @Controller
 public class SpaForwardingController {
 
     private static final String SPA_PATH_REGEX =
-            "^(?!.*\\.)(?!api|authenticate|swagger-ui|api-docs|v3|actuator|ws|assets|static).*$";
+            "^(?!.*\\.)(?!api|swagger-ui|api-docs|v3|actuator|assets|static).*$";
 
     private final Resource indexHtml;
     private final Resource fallbackHtml;

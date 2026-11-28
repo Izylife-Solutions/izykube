@@ -22,13 +22,11 @@ import {
   ChangeDetectorRef,
   Component,
   ElementRef,
-  EventEmitter,
   HostListener,
   Input,
   NgZone,
   OnChanges,
   OnDestroy,
-  Output,
   SimpleChanges,
   ViewChild
 } from '@angular/core';
@@ -65,13 +63,6 @@ export interface DiagramFilters {
   rbac: boolean;
   policies: boolean;
 }
-
-export type DiagramAction =
-  | { type: 'restart'; node: TopologyNode }
-  | { type: 'yaml'; kind: string; name: string }
-  | { type: 'logs'; pod: string; container?: string | null }
-  | { type: 'shell'; pod: string; container?: string | null }
-  | { type: 'restartPod'; pod: string };
 
 const LINK_TITLES: Record<TopologyLinkType, string> = {
   Expose: 'Expose: Service → workload / Ingress / VirtualService, ConfigMap/Secret → user, workload → volume',
@@ -118,11 +109,8 @@ const KIND_LABELS: Record<string, string> = {
 export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   @Input() topology: Topology | null = null;
-  @Input() readOnly = true;
-  @Input() restarting: ReadonlySet<string> = new Set<string>();
   @Input() filterText = '';
   @Input() filters: DiagramFilters = { containers: true, configuration: true, rbac: true, policies: true };
-  @Output() action = new EventEmitter<DiagramAction>();
 
   @ViewChild('diagramCanvas', { static: true }) diagramCanvas!: ElementRef<HTMLDivElement>;
   @ViewChild('diagramGrid', { static: true }) diagramGrid!: ElementRef<HTMLDivElement>;
@@ -445,7 +433,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     return link.id;
   }
 
-  // ------------------------------------------------------------------ node panel & actions
+  // ------------------------------------------------------------------ node panel
 
   onNodeClick(event: MouseEvent, node: DiagramNode): void {
     event.stopPropagation();
@@ -469,48 +457,9 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     return node.hasPods || node.kind === 'container' && !!node.owner && parseNodeId(node.owner).kind !== 'cronjob';
   }
 
-  canRestart(node: TopologyNode): boolean {
-    return !this.readOnly && node.restartable;
-  }
-
-  canShowYaml(node: TopologyNode): boolean {
-    return !['container', 'cr', 'virtualservice'].includes(node.kind)
-      && node.status !== 'missing'
-      && !(node.kind === 'role' && node.role === 'ClusterRole');
-  }
-
-  canRestartPods(node: TopologyNode): boolean {
-    return !this.readOnly && (node.kind !== 'pod' || (node.detail || '').startsWith('controlled by'));
-  }
-
-  isRestarting(node: TopologyNode): boolean {
-    return this.restarting.has(node.id);
-  }
-
-  emitRestart(node: TopologyNode): void {
-    this.nodeOverlay?.hide();
-    this.action.emit({ type: 'restart', node });
-  }
-
-  emitYaml(node: TopologyNode): void {
-    this.nodeOverlay?.hide();
-    const { kind, name } = parseNodeId(node.id);
-    this.action.emit({ type: 'yaml', kind, name });
-  }
-
-  emitLogs(pod: PodSummary, node: TopologyNode): void {
-    this.nodeOverlay?.hide();
-    this.action.emit({ type: 'logs', pod: pod.name, container: node.kind === 'container' ? node.name : null });
-  }
-
-  emitShell(pod: PodSummary, node: TopologyNode): void {
-    this.nodeOverlay?.hide();
-    this.action.emit({ type: 'shell', pod: pod.name, container: node.kind === 'container' ? node.name : null });
-  }
-
-  emitRestartPod(pod: PodSummary): void {
-    this.nodeOverlay?.hide();
-    this.action.emit({ type: 'restartPod', pod: pod.name });
+  /** Activity indicator: the object is changing right now (rollout, pods starting or terminating, job running). */
+  isActive(node: TopologyNode): boolean {
+    return node.active;
   }
 
   private loadOverlayPods(node: DiagramNode): void {
@@ -523,7 +472,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     }
     const target = node.kind === 'container' && node.owner ? parseNodeId(node.owner) : parseNodeId(node.id);
     this.overlayPodsLoading = true;
-    this.podsSubscription = this.kubeExplorerService.getWorkloadPods(target.kind, this.namespace, target.name).pipe(
+    this.podsSubscription = this.kubeExplorerService.getWorkloadPods(target.kind, target.name).pipe(
       finalize(() => {
         this.overlayPodsLoading = false;
         this.cdr.markForCheck();

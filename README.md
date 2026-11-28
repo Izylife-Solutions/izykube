@@ -19,103 +19,75 @@
 
 # IzyKube
 
-**Design supported Kubernetes namespace resources visually. Export YAML or Helm artifacts for review in your existing Git workflow.**
+**A live, read-only relationship diagram of the Kubernetes namespace it is deployed in.**
 
-IzyKube is a self-hosted visual modeler for small platform teams and Kubernetes consultancies. It complements kubectl, Helm, and existing delivery tools; it is not a replacement for them.
+Install IzyKube into a namespace and open its dashboard: every object of that namespace is drawn
+with its kind icon and linked to the objects it relates to, with live health and activity
+indicators. It never changes anything in the cluster.
 
-[Product page](https://izykube.izylifesolutions.com/) · [Capability evidence matrix](docs/product/capability-evidence-matrix.md) · [Releases](https://github.com/gcassata74/izykube/releases) · [Docker image](https://hub.docker.com/r/gcassata/izykube)
+![IzyKube](docs/demo.png)
 
-![IzyKube demo](docs/demo.png)
+## What you see
 
-## What it helps with
+- **Objects**: Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, Pods, containers (main, init,
+  sidecar), Services, Ingresses, Istio VirtualServices, ConfigMaps, Secrets, PVCs, ServiceAccounts,
+  Roles, RoleBindings, HPAs, PodDisruptionBudgets and NetworkPolicies.
+- **Relationships**: Service → workload, workload → ConfigMap / Secret / volume, workload → Service
+  it calls (e.g. a database URL in its env or Secret), ServiceAccount bindings, RBAC, policies, and
+  controller ownership (CronJob → Job).
+- **Health**: each block shows its status (`2/3 ready`, `Bound`, `CrashLoopBackOff`…); objects that
+  need attention get a warning badge and are counted in the toolbar.
+- **Activity**: a spinning indicator marks objects that are changing right now (a rollout, pods
+  starting or terminating, a running Job); the view refreshes every 10 s, every 3 s while something
+  is in progress.
+- Click a workload to see its pods (status, readiness, restarts, node, age). Filter, search, zoom,
+  drag blocks around (remembered in the browser), minimap and legend.
 
-- Model supported Kubernetes workloads and their relationships visually.
-- Generate YAML or a Helm archive for supported resource types.
-- Model supported Kubernetes RBAC policies and Istio VirtualService resources.
-- Carry the generated artifacts into your team's existing Git review and deployment process.
+## Deploy into a namespace
 
-## Capability scope
-
-The repository's [capability evidence matrix](docs/product/capability-evidence-matrix.md) distinguishes implemented, partial, planned, and external capabilities. Its audit identifies a 2026-07-12 repository baseline; check that date before treating it as a current assessment.
-
-At that baseline, automated tests cover visual namespace modeling, YAML and Helm export for supported resource types, RBAC manifest generation, and Istio VirtualService export. Cluster apply/undeploy, runtime inspection, and local-AI integration are partial. Comprehensive drift detection, one-click rollback, and production readiness are not established by the cited evidence.
-
-## Development environment
-
-Clone the repository:
+Requirements: Docker, kubectl, and a cluster context (default: context `k3s` in `~/.kube/config`).
 
 ~~~bash
-git clone https://github.com/gcassata74/izykube.git
-cd izykube
+make deploy NS=my-namespace      # build the image, load it into k3s, install IzyKube in my-namespace
+make dashboard NS=my-namespace   # port-forward http://localhost:8090 and open the browser (Ctrl+C to stop)
+make undeploy NS=my-namespace    # remove IzyKube from my-namespace (nothing else is touched)
+make status NS=my-namespace      # IzyKube's own pod and service
 ~~~
 
-### Prerequisites
+The namespace must already exist. `make deploy` installs, in that namespace only:
+a ServiceAccount, a **Role** with `get`/`list`/`watch` on the objects above (no cluster-wide
+permissions), its RoleBinding, the Deployment and a ClusterIP Service ([deploy/izykube.yaml](deploy/izykube.yaml)).
+The UI has no login, so it is not exposed outside the cluster: `make dashboard` reaches it through
+`kubectl port-forward`.
 
-- Docker Engine with Docker Compose v2
-- Terraform 1.6+
-- Java 21
-- Node.js 18+ and npm
-- kubectl and Helm
+Secrets are read because their values are scanned for references to other Services (to draw
+"uses" links); values are never sent to the browser.
 
-### Configured local stack
+Options: `KUBE_CONTEXT` / `KUBECONFIG` to target another cluster, `PORT` for the local port,
+`OPEN=0` to not open the browser, `IMAGE` for the image name. With `LOAD=k3s` (default) the image
+is built locally and imported into the k3s containerd (`sudo`); with `LOAD=none` the cluster pulls
+`IMAGE` from a registry.
 
-From the repository root:
-
-~~~bash
-make init
-make apply
-make app
-~~~
-
-The apply target provisions the local k3s cluster and configured addons. The current Compose file also expects the generated .izykube kubeconfig, an external Docker network, and pre-existing external MongoDB and Ollama data volumes. The Compose file uses fixed external volume names, and Terraform does not create those data volumes. Therefore a fresh Docker host may require adapting the Compose volume definitions or creating the expected volumes before the app target can start. This sequence describes the configured development environment; it is not yet plug-and-play on a fresh Docker host.
-
-To tear down the configured cluster and addons:
+## Development
 
 ~~~bash
-make destroy
-~~~
-
-### Frontend development
-
-~~~bash
+make test                                   # backend (JUnit) and frontend (Karma, headless Chrome) unit tests
+./mvnw -B -ntp package                      # jar with the Angular app inside
 npm -C frontend install --legacy-peer-deps
-npm -C frontend start
+npm -C frontend start                       # Angular dev server on http://localhost:4200, API proxied to :8090
 ~~~
 
-The Angular development server is available at http://localhost:4200.
-
-## Build
-
-Build the packaged application from the repository root:
-
-~~~bash
-./mvnw -B -ntp package
-~~~
-
-Build only the frontend:
-
-~~~bash
-npm -C frontend run build -- --configuration production
-~~~
+To run the backend outside the cluster, point it at a kubeconfig and a namespace:
+`IZYKUBE_NAMESPACE=my-namespace KUBECONFIG=~/.kube/config java -jar backend/target/*.jar`
+(in the cluster the namespace is the one IzyKube runs in).
 
 ## Repository layout
 
-- frontend/ — Angular application
-- backend/ — Spring Boot API and Kubernetes integrations
-- terraform/ — local Docker network, registry, k3s cluster, and configured addons
-- yaml/ — Kubernetes manifests used by setup flows
-- docs/ — GitHub Pages product site and product evidence
-- .github/workflows/ — CI and release pipelines
-
-## Docker image
-
-Pull the published image:
-
-~~~bash
-docker pull gcassata/izykube:latest
-~~~
-
-The latest and commit-SHA tags are published from successful pushes to main. Versioned tags are published for GitHub releases.
+- `backend/` — Spring Boot API: reads the namespace and builds the diagram (`services/topology`)
+- `frontend/` — Angular dashboard
+- `deploy/izykube.yaml` — namespace-scoped install manifest used by `make deploy`
+- `docs/` — GitHub Pages product site
+- `.github/workflows/` — CI and release pipelines
 
 ## License
 

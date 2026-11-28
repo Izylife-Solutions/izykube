@@ -1,0 +1,134 @@
+# IzyKube: live, read-only diagram of the namespace it is deployed in.
+# Applied by `make deploy NS=<namespace>`, which replaces __NAMESPACE__.
+#
+# - Role + RoleBinding (namespace-scoped, no cluster permissions): get/list/watch on what the
+#   diagram draws. Secrets are read too: their values are scanned for references to other
+#   Services (e.g. DATABASE_URL) to draw "Use" links; they are never sent to the browser.
+# - ClusterIP Service only: the UI has no login, so it is not exposed outside the cluster.
+#   Open it with `make dashboard NS=<namespace>` (kubectl port-forward).
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: izykube
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: izykube
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: izykube-viewer
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: izykube
+rules:
+  - apiGroups: [""]
+    resources: [pods, services, configmaps, secrets, persistentvolumeclaims, serviceaccounts]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets, daemonsets, replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [get, list, watch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.istio.io]
+    resources: [virtualservices]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: izykube-viewer
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: izykube
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: izykube-viewer
+subjects:
+  - kind: ServiceAccount
+    name: izykube
+    namespace: __NAMESPACE__
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: izykube
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: izykube
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: izykube
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: izykube
+    spec:
+      serviceAccountName: izykube
+      containers:
+        - name: izykube
+          image: __IMAGE__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8090
+          env:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=75"
+          readinessProbe:
+            httpGet:
+              path: /api/kube/info
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/kube/info
+              port: http
+            initialDelaySeconds: 40
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: izykube
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: izykube
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: izykube
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -17,9 +17,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Component, OnDestroy, OnInit } from '@angular/core';
-import { NavigationEnd, Router } from '@angular/router';
-import { Subscription, filter } from 'rxjs';
+import { Component, OnInit } from '@angular/core';
 import { KubeExplorerService } from './services/kube-explorer.service';
 
 @Component({
@@ -27,66 +25,21 @@ import { KubeExplorerService } from './services/kube-explorer.service';
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss']
 })
-export class AppComponent implements OnInit, OnDestroy {
+export class AppComponent implements OnInit {
 
   title = 'Izykube';
-  sidebarCollapsed = false;
-  namespaces: string[] = [];
-  namespacesLoading = false;
-  namespacesError: string | null = null;
-  activeNamespace: string | null = null;
+  namespace: string | null = null;
   connected: boolean | null = null;
-  readOnly = false;
-  private routeSub?: Subscription;
 
-  constructor(private router: Router, private kube: KubeExplorerService) {}
+  constructor(private kube: KubeExplorerService) {}
 
   ngOnInit(): void {
-    this.routeSub = this.router.events.pipe(
-      filter((event): event is NavigationEnd => event instanceof NavigationEnd)
-    ).subscribe(event => this.activeNamespace = this.extractNamespace(event.urlAfterRedirects || event.url));
-    this.kube.getCapabilities().subscribe({ next: capabilities => this.readOnly = capabilities.readOnly, error: () => undefined });
-    this.loadNamespaces();
-  }
-
-  ngOnDestroy(): void {
-    this.routeSub?.unsubscribe();
-  }
-
-  loadNamespaces(): void {
-    this.namespacesLoading = true;
-    this.kube.getNamespaces().subscribe({
-      next: namespaces => {
-        this.namespaces = namespaces;
-        this.namespacesError = null;
-        this.namespacesLoading = false;
+    this.kube.getInfo().subscribe({
+      next: info => {
+        this.namespace = info.namespace;
         this.connected = true;
       },
-      error: error => {
-        this.namespacesLoading = false;
-        this.connected = false;
-        this.namespacesError = error?.error?.message || 'Unable to list namespaces.';
-      }
+      error: () => this.connected = false
     });
-  }
-
-  openNamespace(namespace: string): void {
-    this.router.navigate(['/namespaces', namespace]);
-  }
-
-  handleSidebarCollapseChange(collapsed: boolean): void {
-    this.sidebarCollapsed = collapsed;
-  }
-
-  private extractNamespace(url: string): string | null {
-    const match = url.split('?')[0].match(/^\/namespaces\/([^/]+)/);
-    if (!match?.[1]) {
-      return null;
-    }
-    try {
-      return decodeURIComponent(match[1]);
-    } catch {
-      return match[1];
-    }
   }
 }

@@ -21,7 +21,6 @@
   display: block;
   height: 100vh;
   --izy-header-height: 64px;
-  --izy-sidebar-width: 232px;
 }
 
 .app-shell {
@@ -36,29 +35,10 @@
   color: var(--izy-header-text, #f2f6ff);
 }
 
-.app-shell--sidebar-collapsed {
-  --izy-sidebar-width: 64px;
-}
-
 app-header {
   position: sticky;
   top: 0;
   z-index: 10;
-}
-
-.app-shell__body {
-  display: flex;
-  min-height: 0;
-  overflow: hidden;
-}
-
-app-sidebar {
-  flex: 0 0 var(--izy-sidebar-width);
-  min-width: var(--izy-sidebar-width);
-  height: 100%;
-  position: sticky;
-  top: var(--izy-header-height);
-  align-self: flex-start;
 }
 
 .app-shell__content {
@@ -78,10 +58,6 @@ app-sidebar {
 }
 
 @media (max-width: 1024px) {
-  :host {
-    --izy-sidebar-width: 200px;
-  }
-
   .app-shell__content {
     padding: 1rem;
     border-radius: 0;
@@ -91,10 +67,5 @@ app-sidebar {
 @media (max-width: 768px) {
   .app-shell {
     grid-template-rows: auto 1fr;
-  }
-
-  app-sidebar {
-    flex: 0 0 64px;
-    min-width: 64px;
   }
 }

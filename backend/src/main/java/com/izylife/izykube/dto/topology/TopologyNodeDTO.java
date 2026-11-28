@@ -34,8 +34,9 @@ package com.izylife.izykube.dto.topology;
  * @param detail        secondary information shown as tooltip (type, image, schedule...)
  * @param role          container role (MAIN, INIT, SIDECAR) or RBAC variant (ClusterRole, ClusterRoleBinding)
  * @param owner         id of the owning node for containers
- * @param restartable   whether a rollout restart is supported for this node
- * @param hasPods       whether pods can be listed for this node (shell, logs, pod restart)
+ * @param active        activity indicator: the object is changing right now (rollout, pods starting or
+ *                      terminating, job running)
+ * @param hasPods       whether the pods behind this node can be listed
  */
 public record TopologyNodeDTO(
         String id,
@@ -49,7 +50,7 @@ public record TopologyNodeDTO(
         String detail,
         String role,
         String owner,
-        boolean restartable,
+        boolean active,
         boolean hasPods
 ) {
 }

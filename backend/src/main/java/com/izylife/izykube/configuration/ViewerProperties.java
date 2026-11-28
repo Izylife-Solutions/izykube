@@ -17,63 +17,31 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+
 package com.izylife.izykube.configuration;
 
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import io.fabric8.kubernetes.client.KubernetesClient;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import org.springframework.util.StringUtils;
 
 /**
- * Settings of the live cluster viewer.
+ * The one namespace this IzyKube instance diagrams: the namespace it is deployed in.
+ * {@code IZYKUBE_NAMESPACE} overrides it (useful when running outside the cluster);
+ * otherwise the in-cluster ServiceAccount namespace is used.
  */
 @Component
-@ConfigurationProperties(prefix = "app.viewer")
 public class ViewerProperties {
 
-    /** When true every mutating endpoint (restart, pod delete, shell, YAML apply) is refused. */
-    private boolean readOnly = false;
+    private final String namespace;
 
-    /** Namespaces that are never listed nor diagrammed. */
-    private List<String> hiddenNamespaces = new ArrayList<>();
-
-    public boolean isReadOnly() {
-        return readOnly;
+    public ViewerProperties(@Value("${app.viewer.namespace:}") String configured, KubernetesClient client) {
+        this.namespace = StringUtils.hasText(configured) ? configured.trim()
+                : StringUtils.hasText(client.getNamespace()) ? client.getNamespace()
+                : "default";
     }
 
-    public void setReadOnly(boolean readOnly) {
-        this.readOnly = readOnly;
-    }
-
-    public List<String> getHiddenNamespaces() {
-        return hiddenNamespaces;
-    }
-
-    public void setHiddenNamespaces(List<String> hiddenNamespaces) {
-        this.hiddenNamespaces = hiddenNamespaces == null ? new ArrayList<>() : new ArrayList<>(hiddenNamespaces);
-    }
-
-    public boolean isHidden(String namespace) {
-        if (namespace == null) {
-            return false;
-        }
-        String normalized = namespace.trim().toLowerCase(Locale.ROOT);
-        return hiddenNamespaces.stream()
-                .filter(value -> value != null && !value.isBlank())
-                .anyMatch(value -> value.trim().toLowerCase(Locale.ROOT).equals(normalized));
-    }
-
-    public void requireWritable() {
-        if (readOnly) {
-            throw new ReadOnlyModeException();
-        }
-    }
-
-    public static class ReadOnlyModeException extends RuntimeException {
-        public ReadOnlyModeException() {
-            super("IzyKube runs in read-only mode: actions on the cluster are disabled.");
-        }
+    public String getNamespace() {
+        return namespace;
     }
 }
