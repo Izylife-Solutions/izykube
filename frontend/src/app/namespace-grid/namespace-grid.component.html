@@ -29,7 +29,6 @@
         <i class="pi" [ngClass]="failingCount ? 'pi-exclamation-triangle' : 'pi-check-circle'"></i>
         {{ failingCount ? failingCount + ' with failing pods' : 'No failing pods' }}
       </span>
-      <span class="ns-chip ns-chip--muted" *ngIf="refreshedAt"><i class="pi pi-clock"></i> {{ refreshedAt | date:'mediumTime' }}</span>
     </div>
     <div class="ns-grid__controls">
       <span class="p-input-icon-left">
@@ -66,7 +65,6 @@
             (click)="select(ns)" (keydown.enter)="select(ns)" (keydown.space)="select(ns); $event.preventDefault()">
           <td>
             <span class="ns-table__name">{{ ns.name }}</span>
-            <span class="ns-tag" *ngIf="ns.home" title="IzyKube runs in this namespace">IzyKube</span>
             <span class="ns-tag ns-tag--warn" *ngIf="ns.phase !== 'Active'">{{ ns.phase }}</span>
           </td>
           <td>
@@ -90,7 +88,7 @@
             </div>
           </td>
           <td class="ns-table__num">{{ ns.workloads ?? '–' }}</td>
-          <td class="ns-table__num">{{ age(ns) }}</td>
+          <td class="ns-table__num">{{ age(ns.created) }}</td>
           <td class="ns-table__open"><i class="pi pi-sitemap"></i> Diagram <i class="pi pi-angle-right"></i></td>
         </tr>
         <tr *ngIf="!visibleNamespaces.length">

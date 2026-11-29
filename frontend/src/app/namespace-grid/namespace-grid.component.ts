@@ -17,17 +17,17 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Component, EventEmitter, NgZone, OnDestroy, OnInit, Output } from '@angular/core';
+import { Component, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
+import { NamespaceHealth, age, namespaceHealth } from '../model/namespace-health';
 import { NamespaceOverview } from '../model/topology';
 import { KubeExplorerService } from '../services/kube-explorer.service';
+import { ViewStateService } from '../services/view-state.service';
 
 const REFRESH_MS = 10000;
 
-export type NamespaceHealth = 'failing' | 'progress' | 'ok' | 'empty' | 'unknown';
-
 /**
- * Grid of the namespaces IzyKube can diagram, with live pod and workload counts.
+ * Table of the namespaces of the cluster, with live pod and workload counts.
  * Selecting a row opens the diagram of that namespace.
  */
 @Component({
@@ -36,18 +36,16 @@ export type NamespaceHealth = 'failing' | 'progress' | 'ok' | 'empty' | 'unknown
   styleUrls: ['./namespace-grid.component.scss']
 })
 export class NamespaceGridComponent implements OnInit, OnDestroy {
-  @Output() open = new EventEmitter<string>();
-
   namespaces: NamespaceOverview[] = [];
   filterText = '';
   loading = false;
   loadError: string | null = null;
-  refreshedAt: Date | null = null;
+  readonly age = age;
 
   private subscription?: Subscription;
   private timer?: ReturnType<typeof setTimeout>;
 
-  constructor(private kube: KubeExplorerService, private zone: NgZone) {}
+  constructor(private kube: KubeExplorerService, private view: ViewStateService, private zone: NgZone) {}
 
   ngOnInit(): void {
     this.refresh();
@@ -75,7 +73,6 @@ export class NamespaceGridComponent implements OnInit, OnDestroy {
       next: namespaces => {
         this.namespaces = namespaces;
         this.loadError = null;
-        this.refreshedAt = new Date();
         this.loading = false;
         this.schedule();
       },
@@ -88,20 +85,11 @@ export class NamespaceGridComponent implements OnInit, OnDestroy {
   }
 
   select(namespace: NamespaceOverview): void {
-    this.open.emit(namespace.name);
+    this.view.openDiagram(namespace.name);
   }
 
   health(ns: NamespaceOverview): NamespaceHealth {
-    if (ns.pods === null) {
-      return 'unknown';
-    }
-    if ((ns.failingPods ?? 0) > 0) {
-      return 'failing';
-    }
-    if (ns.pods === 0) {
-      return 'empty';
-    }
-    return (ns.readyPods ?? 0) < ns.pods ? 'progress' : 'ok';
+    return namespaceHealth(ns);
   }
 
   healthLabel(ns: NamespaceOverview): string {
@@ -116,20 +104,6 @@ export class NamespaceGridComponent implements OnInit, OnDestroy {
 
   readyPercent(ns: NamespaceOverview): number {
     return ns.pods ? Math.round(100 * (ns.readyPods ?? 0) / ns.pods) : 0;
-  }
-
-  age(ns: NamespaceOverview): string {
-    if (!ns.created) {
-      return '–';
-    }
-    const seconds = Math.max(0, (Date.now() - new Date(ns.created).getTime()) / 1000);
-    if (seconds >= 86400) {
-      return `${Math.floor(seconds / 86400)}d`;
-    }
-    if (seconds >= 3600) {
-      return `${Math.floor(seconds / 3600)}h`;
-    }
-    return `${Math.floor(seconds / 60)}m`;
   }
 
   trackByName(_: number, ns: NamespaceOverview): string {

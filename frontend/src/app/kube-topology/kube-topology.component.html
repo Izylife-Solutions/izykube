@@ -17,12 +17,10 @@
   along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 
-<app-namespace-grid *ngIf="showGrid" (open)="open($event)"></app-namespace-grid>
-
-<section class="topology-page" *ngIf="!showGrid">
+<section class="topology-page">
   <header class="topology-toolbar">
-    <button *ngIf="scope === 'cluster'" pButton type="button" class="p-button-sm p-button-text topology-back"
-            icon="pi pi-arrow-left" label="Namespaces" title="Back to the namespace grid" (click)="backToNamespaces()"></button>
+    <button pButton type="button" class="p-button-sm p-button-text topology-back"
+            icon="pi pi-arrow-left" [label]="backLabel" [title]="'Back to ' + backLabel" (click)="back()"></button>
     <div class="topology-toolbar__title">
       <span class="topology-toolbar__label">Namespace</span>
       <h1>{{ namespace || '…' }}</h1>
@@ -40,9 +38,6 @@
       </span>
       <span class="topology-chip" *ngIf="activeNodes.length" [title]="activeSummary">
         <i class="pi pi-sync pi-spin"></i> {{ activeNodes.length }} in progress
-      </span>
-      <span class="topology-chip topology-chip--muted" *ngIf="refreshedAt">
-        <i class="pi pi-clock"></i> {{ refreshedAt | date:'mediumTime' }}
       </span>
     </div>
 
@@ -76,7 +71,8 @@
     <app-diagram
       [topology]="topology"
       [filterText]="filterText"
-      [filters]="filters">
+      [filters]="filters"
+      (changed)="refresh()">
     </app-diagram>
   </div>
 </section>

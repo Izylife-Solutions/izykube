@@ -30,7 +30,6 @@ package com.izylife.izykube.dto.kube;
 public record NamespaceOverviewDTO(
         String name,
         String phase,
-        boolean home,
         String created,
         Integer pods,
         Integer readyPods,

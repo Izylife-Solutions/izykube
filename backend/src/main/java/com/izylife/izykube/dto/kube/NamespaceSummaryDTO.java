@@ -24,13 +24,11 @@ package com.izylife.izykube.dto.kube;
  *
  * @param name  namespace name
  * @param phase {@code Active} or {@code Terminating}
- * @param home    true for the namespace IzyKube itself runs in
- * @param created creation timestamp, null when the namespace object cannot be read (namespace scope)
+ * @param created creation timestamp, null when the namespace object cannot be read 
  */
 public record NamespaceSummaryDTO(
         String name,
         String phase,
-        boolean home,
         String created
 ) {
 }

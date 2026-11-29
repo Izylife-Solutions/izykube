@@ -17,8 +17,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
-import { ViewerScope } from '../../model/topology';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { View } from '../../services/view-state.service';
+
+export type MenuView = Exclude<View, 'diagram'>;
 
 @Component({
   selector: 'app-header',
@@ -27,21 +29,13 @@ import { ViewerScope } from '../../model/topology';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HeaderComponent {
-  /** Namespace IzyKube is deployed in. */
-  @Input() namespace: string | null = null;
-  @Input() scope: ViewerScope | null = null;
+  @Input() view: View = 'dashboard';
   @Input() connected: boolean | null = null;
+  @Output() navigate = new EventEmitter<MenuView>();
 
-  readonly namespaceLabel = $localize`:@@common.namespaceWithColon:Namespace:`;
-  readonly clusterLabel = $localize`:@@header.clusterScope:Scope:`;
-  readonly allNamespaces = $localize`:@@header.allNamespaces:all namespaces`;
-
-  get contextTitle(): string | null {
-    if (!this.namespace) {
-      return null;
-    }
-    return this.scope === 'cluster'
-      ? `IzyKube runs in ${this.namespace} and can show every namespace of the cluster`
-      : `${this.namespaceLabel} ${this.namespace}`;
-  }
+  readonly menu: { view: MenuView; label: string; icon: string }[] = [
+    { view: 'dashboard', label: 'Dashboard', icon: 'pi pi-chart-pie' },
+    { view: 'namespaces', label: 'Namespaces', icon: 'pi pi-list' },
+    { view: 'help', label: 'Help', icon: 'pi pi-question-circle' },
+  ];
 }

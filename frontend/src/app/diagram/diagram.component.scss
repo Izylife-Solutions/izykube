@@ -794,3 +794,36 @@ svg line.diagram-link {
 .logs-dialog__text--loading {
   opacity: 0.6;
 }
+
+// Actions that change the cluster
+::ng-deep .diagram-node-panel .node-panel__actions--danger {
+  margin-top: 0.2rem;
+}
+
+::ng-deep .diagram-node-panel .node-panel__keys {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 0.7rem;
+  color: #6c757d;
+}
+
+.scale-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+
+  label {
+    margin: 0;
+    font-size: 0.85rem;
+    color: #495057;
+  }
+
+  input {
+    width: 8rem;
+  }
+}
+
+.scale-dialog__hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #6c757d;
+}

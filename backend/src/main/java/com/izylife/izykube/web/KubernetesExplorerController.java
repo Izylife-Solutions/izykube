@@ -28,23 +28,27 @@ import com.izylife.izykube.services.DescribeService;
 import com.izylife.izykube.services.KubernetesExplorerService;
 import com.izylife.izykube.services.NamespaceAccess;
 import com.izylife.izykube.services.NamespaceOverviewService;
+import com.izylife.izykube.services.WorkloadActionsService;
 import com.izylife.izykube.services.topology.TopologyService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
- * Read-only API of the live diagram. Every namespace in a path is checked by {@link NamespaceAccess}:
- * in namespace scope only the namespace IzyKube is deployed in, in cluster scope any namespace.
+ * API of the live diagram. Every namespace in a path is checked by {@link NamespaceAccess}
+ * (any namespace of the cluster except the one IzyKube runs in).
  */
 @RestController
 @RequiredArgsConstructor
@@ -59,14 +63,13 @@ public class KubernetesExplorerController {
     private final NamespaceAccess namespaceAccess;
     private final NamespaceOverviewService namespaceOverviewService;
     private final DescribeService describeService;
+    private final WorkloadActionsService actions;
     private final ViewerProperties viewerProperties;
 
-    /** Home namespace and scope; also the readiness probe, so it does not call the Kubernetes API. */
+    /** Namespace IzyKube runs in; also the readiness probe, so it does not call the Kubernetes API. */
     @GetMapping("/info")
     public Map<String, String> info() {
-        return Map.of(
-                "namespace", viewerProperties.getNamespace(),
-                "scope", viewerProperties.getScope().name().toLowerCase(Locale.ROOT));
+        return Map.of("namespace", viewerProperties.getNamespace());
     }
 
     /** Rows of the namespace grid: visible namespaces with pod and workload counts. */
@@ -108,5 +111,40 @@ public class KubernetesExplorerController {
                                        @RequestParam(required = false) Integer tailLines) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(explorerService.getPodLogs(namespaceAccess.require(namespace), pod, container, previous, tailLines));
+    }
+
+    /** Follows a container log (kubectl logs -f) as server-sent events. */
+    @GetMapping(value = "/namespaces/{namespace}/pods/{pod}/logs/stream", produces = "text/event-stream")
+    public SseEmitter followLogs(@PathVariable String namespace, @PathVariable String pod,
+                                 @RequestParam(required = false) String container,
+                                 @RequestParam(required = false) Integer tailLines) {
+        return explorerService.followPodLogs(namespaceAccess.require(namespace), pod, container, tailLines);
+    }
+
+    public record ScaleRequest(Integer replicas) {
+    }
+
+    @PostMapping("/namespaces/{namespace}/workloads/{kind}/{name}/scale")
+    public ResponseEntity<Void> scale(@PathVariable String namespace, @PathVariable String kind, @PathVariable String name,
+                                      @RequestBody ScaleRequest request) {
+        if (request == null || request.replicas() == null) {
+            throw new IllegalArgumentException("replicas is required.");
+        }
+        actions.scale(namespaceAccess.require(namespace), kind, name, request.replicas());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Rolling restart, like kubectl rollout restart. */
+    @PostMapping("/namespaces/{namespace}/workloads/{kind}/{name}/restart")
+    public ResponseEntity<Void> restart(@PathVariable String namespace, @PathVariable String kind, @PathVariable String name) {
+        actions.restart(namespaceAccess.require(namespace), kind, name);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Deletes an object; deleting a pod kills it and its controller creates a new one. */
+    @DeleteMapping("/namespaces/{namespace}/objects/{kind}/{name}")
+    public ResponseEntity<Void> delete(@PathVariable String namespace, @PathVariable String kind, @PathVariable String name) {
+        actions.delete(namespaceAccess.require(namespace), kind, name);
+        return ResponseEntity.noContent().build();
     }
 }

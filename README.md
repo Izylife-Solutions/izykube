@@ -19,80 +19,77 @@
 
 # IzyKube
 
-**A live, read-only relationship diagram of your Kubernetes namespaces.**
+**A live diagram of your Kubernetes cluster, namespace by namespace, with k9s-style actions on every block.**
 
-Install IzyKube into a namespace and open its dashboard: every object of a namespace is drawn
-with its kind icon and linked to the objects it relates to, with live health and activity
-indicators. It never changes anything in the cluster.
+IzyKube runs in its own namespace and opens on a dashboard with the health of every namespace.
+Pick one and every object in it is drawn with its kind icon, linked to the objects it relates to,
+with live health and activity. Click a block to read its YAML, describe it, follow its logs,
+open a shell, scale it, restart it or delete it.
 
 ![IzyKube](docs/demo.png)
 
+## Install
+
+The image is published on Docker Hub as `gcassata/izykube` (`latest` follows `main`). One manifest
+installs everything:
+
+~~~bash
+kubectl apply -f https://raw.githubusercontent.com/Izylife-Solutions/izykube/main/deploy/izykube.yaml
+kubectl -n izykube rollout status deployment/izykube
+kubectl -n izykube port-forward service/izykube 8090:80
+~~~
+
+Then open <http://localhost:8090>. The **Help** page of the dashboard repeats these steps.
+
+It creates the namespace `izykube` (ServiceAccount, Deployment, ClusterIP Service) and the
+ClusterRole and ClusterRoleBinding `izykube` ([deploy/izykube.yaml](deploy/izykube.yaml)):
+
+- **read** in every namespace: the objects the diagram draws, events, endpoints and `pods/log`.
+  Secret values are read on the server to draw "uses" links and are never sent to the browser.
+- **actions**: `patch` on Deployments, StatefulSets and DaemonSets (scale, rollout restart),
+  `delete` on the objects shown, `create` on `pods/exec` (shell).
+
+> **There is no login yet.** Anyone who can reach the dashboard can delete objects and open a shell
+> in any container of the cluster. Do not expose it with an Ingress or a LoadBalancer: use
+> `kubectl port-forward`. Actions also require a custom header that browsers only send from the
+> dashboard's own origin, so another web page cannot trigger them through your port-forward.
+
+Uninstall: `kubectl delete -f https://raw.githubusercontent.com/Izylife-Solutions/izykube/main/deploy/izykube.yaml`
+(removes the namespace `izykube` and the ClusterRole; nothing else is touched).
+
+From a clone, with a local k3s: `make deploy` builds the image and imports it into k3s,
+`make dashboard` opens the port-forward, `make undeploy` removes it. `LOAD=none` uses the published
+image; `KUBE_CONTEXT` / `KUBECONFIG` target another cluster, `PORT` sets the local port.
+
 ## What you see
 
-- **Namespace grid** (cluster scope): every namespace with its health, ready pods, failing pods,
-  workloads and age, refreshed every 10 s. Click a row to open its diagram; "Namespaces" goes back.
-- **Objects**: Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, Pods, containers (main, init,
+- **Dashboard**: a donut with all the pods of the cluster (ready, not ready, failing) and one donut
+  widget per namespace, problems first. Click a widget to open its diagram. The `izykube`
+  namespace itself is not listed.
+- **Namespaces**: the same namespaces as a table (health, ready pods, workloads, age).
+- **Diagram**: Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, Pods, containers (main, init,
   sidecar), Services, Ingresses, Istio VirtualServices, ConfigMaps, Secrets, PVCs, ServiceAccounts,
-  Roles, RoleBindings, HPAs, PodDisruptionBudgets and NetworkPolicies.
-- **Relationships**: Service → workload, workload → ConfigMap / Secret / volume, workload → Service
-  it calls (e.g. a database URL in its env or Secret), ServiceAccount bindings, RBAC, policies, and
-  controller ownership (CronJob → Job).
-- **Health**: each block shows its status (`2/3 ready`, `Bound`, `CrashLoopBackOff`…); objects that
-  need attention get a warning badge and are counted in the toolbar.
-- **Activity**: a spinning indicator marks objects that are changing right now (a rollout, pods
-  starting or terminating, a running Job); the view refreshes every 10 s, every 3 s while something
-  is in progress.
-- **Block details**: click a block to see its pods (status, readiness, restarts, node, age) and open
-  - **YAML**: the manifest, read-only (Secret values redacted);
-  - **Describe**: a `kubectl describe`-style view with conditions, containers and recent events
-    (Secret keys and sizes only, never values);
-  - **Logs**: the last 100–5000 lines of a container, with pod and container selection and the
-    previous instance after a restart.
-- Filter, search, zoom, drag blocks around (remembered in the browser), minimap and legend.
+  Roles, RoleBindings, HPAs, PodDisruptionBudgets and NetworkPolicies, linked by their
+  relationships (Service → workload, workload → ConfigMap / Secret / volume, workload → Service it
+  calls, ServiceAccount bindings, RBAC, policies, CronJob → Job). Each block shows its status;
+  blocks that need attention get a warning badge, blocks that are changing get a spinner. The view
+  refreshes every 10 s, every 3 s while something is in progress.
 
-## Deploy into a namespace
+## Block actions
 
-Requirements: Docker, kubectl, and a cluster context (default: context `k3s` in `~/.kube/config`).
+Click a block to see its pods and its actions. With the panel open, the keys work like in k9s:
 
-~~~bash
-make deploy NS=my-namespace      # build the image, load it into k3s, install IzyKube in my-namespace
-make dashboard NS=my-namespace   # port-forward http://localhost:8090 and open the browser (Ctrl+C to stop)
-make undeploy NS=my-namespace    # remove IzyKube from my-namespace (nothing else is touched)
-make status NS=my-namespace      # IzyKube's own pod and service
-~~~
+| Key | Action |
+|---|---|
+| `y` | YAML of the object (Secret values redacted) |
+| `d` | Describe, `kubectl describe`-style, with conditions, containers and recent events |
+| `l` | Logs: last 100–5000 lines, **follow** as they are written, previous instance, pick pod and container |
+| `s` | **Shell** in a container (pods, containers, workloads) — or **Scale** on Deployments and StatefulSets |
+| `r` | Rollout restart (Deployments, StatefulSets, DaemonSets) |
+| `Ctrl+D` | Delete the object; on a pod, kill it (its controller creates a new one) |
 
-### Two scopes
-
-- `SCOPE=namespace` (default): IzyKube diagrams only the namespace it is installed in.
-- `SCOPE=cluster`: IzyKube lives in its own namespace and the dashboard opens on the grid of all
-  the namespaces of the cluster; selecting one shows its diagram.
-
-~~~bash
-kubectl create namespace izykube
-make deploy NS=izykube SCOPE=cluster   # adds the read-only ClusterRole izykube-viewer-izykube
-make dashboard NS=izykube
-~~~
-
-In cluster scope IzyKube can read every namespace, Secrets included (values stay on the server).
-Keep the dashboard behind `kubectl port-forward`, or put authentication in front of it, before
-exposing it. Switching back with `make deploy NS=izykube` (namespace scope) removes the ClusterRole.
-
-The namespace must already exist. `make deploy` installs, in that namespace only:
-a ServiceAccount, a **Role** with `get`/`list`/`watch` on the objects above (no cluster-wide
-permissions), its RoleBinding, the Deployment and a ClusterIP Service ([deploy/izykube.yaml](deploy/izykube.yaml)).
-With `SCOPE=cluster` it also installs a ClusterRole and ClusterRoleBinding with the same read-only
-rules plus `namespaces` ([deploy/izykube-cluster.yaml](deploy/izykube-cluster.yaml)).
-The UI has no login, so it is not exposed outside the cluster: `make dashboard` reaches it through
-`kubectl port-forward`.
-
-Secrets are read because their values are scanned for references to other Services (to draw
-"uses" links); values are never sent to the browser. `pods/log`, `events` and `endpoints` are read
-for the Logs and Describe views.
-
-Options: `KUBE_CONTEXT` / `KUBECONFIG` to target another cluster, `PORT` for the local port,
-`OPEN=0` to not open the browser, `IMAGE` for the image name. With `LOAD=k3s` (default) the image
-is built locally and imported into the k3s containerd (`sudo`); with `LOAD=none` the cluster pulls
-`IMAGE` from a registry.
+Each pod in the panel also has its own Logs, Shell and Kill buttons. Scale, restart and delete ask
+for confirmation.
 
 ## Development
 
@@ -103,19 +100,18 @@ npm -C frontend install --legacy-peer-deps
 npm -C frontend start                       # Angular dev server on http://localhost:4200, API proxied to :8090
 ~~~
 
-To run the backend outside the cluster, point it at a kubeconfig and a namespace:
-`IZYKUBE_NAMESPACE=my-namespace KUBECONFIG=~/.kube/config java -jar backend/target/*.jar`
-(in the cluster the namespace is the one IzyKube runs in). Add `IZYKUBE_SCOPE=cluster` to browse
-every namespace your kubeconfig can read.
+To run the backend outside the cluster with your kubeconfig:
+`KUBECONFIG=~/.kube/config java -jar backend/target/*.jar` (the namespace hidden from the dashboard is
+`izykube`, or `IZYKUBE_NAMESPACE`).
 
 ## Repository layout
 
-- `backend/` — Spring Boot API: reads the namespace and builds the diagram (`services/topology`)
+- `backend/` — Spring Boot API: reads the cluster and builds the diagram (`services/topology`),
+  describe, logs, actions (`WorkloadActionsService`) and the shell WebSocket (`web/ws`)
 - `frontend/` — Angular dashboard
-- `deploy/izykube.yaml` — install manifest used by `make deploy`
-- `deploy/izykube-cluster.yaml` — read-only ClusterRole added by `make deploy SCOPE=cluster`
+- `deploy/izykube.yaml` — install manifest (namespace, ClusterRole, Deployment, Service)
 - `docs/` — GitHub Pages product site
-- `.github/workflows/` — CI and release pipelines
+- `.github/workflows/` — CI (tests, image push to Docker Hub) and release pipelines
 
 ## License
 

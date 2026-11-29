@@ -17,17 +17,44 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { NgModule } from '@angular/core';
-import { RouterModule, Routes } from '@angular/router';
-import { KubeTopologyComponent } from './kube-topology/kube-topology.component';
+.donut {
+  position: relative;
+  flex-shrink: 0;
+}
 
-const routes: Routes = [
-  { path: '', component: KubeTopologyComponent, pathMatch: 'full' },
-  { path: '**', redirectTo: '' }
-];
+.donut__track {
+  stroke: rgba(255, 255, 255, 0.08);
+}
 
-@NgModule({
-  imports: [RouterModule.forRoot(routes)],
-  exports: [RouterModule]
-})
-export class AppRoutingModule { }
+.donut__arc {
+  cursor: default;
+  transition: opacity 0.12s ease, stroke-dasharray 0.4s ease;
+
+  &--dim {
+    opacity: 0.35;
+  }
+}
+
+.donut__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.donut__value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--izy-ink, #f2f6ff);
+}
+
+.donut__label {
+  font-size: 0.7rem;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+}

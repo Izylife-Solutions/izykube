@@ -1,0 +1,48 @@
+<!--
+  IzyKube
+  Copyright (c) 2026-present Izylife Solutions s.r.l.
+  Author: Giuseppe Cassata
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License,
+  or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<p-dialog
+  [visible]="visible"
+  (visibleChange)="onVisibleChange($event)"
+  [header]="title"
+  [modal]="true"
+  [draggable]="false"
+  [maximizable]="true"
+  [closeOnEscape]="false"
+  [style]="{ width: 'min(1100px, 95vw)' }"
+  styleClass="manifest-dialog shell-dialog">
+  <div class="shell-dialog__bar">
+    <label *ngIf="containers.length > 1">
+      <span>Container</span>
+      <select [ngModel]="container" (ngModelChange)="switchContainer($event)" aria-label="Container">
+        <option *ngFor="let name of containers" [ngValue]="name">{{ name }}</option>
+      </select>
+    </label>
+    <span class="shell-dialog__status" [ngClass]="'shell-dialog__status--' + status">
+      <i class="pi pi-circle-fill"></i>
+      {{ status === 'open' ? 'Connected' : status === 'connecting' ? 'Connecting…' : (message || 'Closed') }}
+    </span>
+    <button *ngIf="status === 'closed'" pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-refresh"
+            label="Reconnect" (click)="reconnect()"></button>
+  </div>
+  <div #terminalHost class="shell-dialog__terminal"></div>
+  <ng-template pTemplate="footer">
+    <span class="manifest-dialog__note">bash if the image has it, otherwise sh. Esc is sent to the shell: close with ×.</span>
+  </ng-template>
+</p-dialog>

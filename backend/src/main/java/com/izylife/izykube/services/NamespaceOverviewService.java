@@ -19,7 +19,6 @@
 
 package com.izylife.izykube.services;
 
-import com.izylife.izykube.configuration.ViewerProperties;
 import com.izylife.izykube.dto.kube.NamespaceOverviewDTO;
 import com.izylife.izykube.dto.kube.NamespaceSummaryDTO;
 import com.izylife.izykube.services.topology.PodHealth;
@@ -40,7 +39,7 @@ import java.util.function.Function;
 
 /**
  * Rows of the namespace grid: the visible namespaces with pod and workload counts.
- * In cluster scope each kind is listed once across all namespaces, not once per namespace.
+ * Each kind is listed once across all namespaces, not once per namespace.
  */
 @Service
 @Slf4j
@@ -49,7 +48,6 @@ public class NamespaceOverviewService {
 
     private final KubernetesClient kubernetesClient;
     private final NamespaceAccess namespaceAccess;
-    private final ViewerProperties viewerProperties;
 
     public List<NamespaceOverviewDTO> overview() {
         List<NamespaceSummaryDTO> namespaces = namespaceAccess.visibleNamespaces();
@@ -77,7 +75,7 @@ public class NamespaceOverviewService {
                 & count(workloads, list("cronjobs", c -> c.batch().v1().cronjobs()));
         return namespaces.stream().map(ns -> {
             int[] counts = podCounts.getOrDefault(ns.name(), new int[3]);
-            return new NamespaceOverviewDTO(ns.name(), ns.phase(), ns.home(), ns.created(),
+            return new NamespaceOverviewDTO(ns.name(), ns.phase(), ns.created(),
                     pods == null ? null : counts[0],
                     pods == null ? null : counts[1],
                     pods == null ? null : counts[2],
@@ -93,14 +91,12 @@ public class NamespaceOverviewService {
         return true;
     }
 
-    /** All objects of a kind in the visible scope, or null when they cannot be listed. */
+    /** All objects of a kind in the cluster, or null when they cannot be listed. */
     private <T extends HasMetadata> List<T> list(String resource,
                                                  Function<KubernetesClient, MixedOperation<T, ? extends KubernetesResourceList<T>, ?>> operation) {
         try {
             MixedOperation<T, ? extends KubernetesResourceList<T>, ?> op = operation.apply(kubernetesClient);
-            KubernetesResourceList<T> list = viewerProperties.isClusterScope()
-                    ? op.inAnyNamespace().list()
-                    : op.inNamespace(viewerProperties.getNamespace()).list();
+            KubernetesResourceList<T> list = op.inAnyNamespace().list();
             return list.getItems();
         } catch (KubernetesClientException ex) {
             log.warn("Unable to list {} for the namespace overview: {}", resource, ex.getMessage());

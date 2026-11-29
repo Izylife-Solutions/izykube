@@ -44,7 +44,9 @@
             "scripts": [],
             "allowedCommonJsDependencies": [
               "interactjs",
-              "quill-delta"
+              "quill-delta",
+              "@xterm/xterm",
+              "@xterm/addon-fit"
             ]
           },
           "configurations": {

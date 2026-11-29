@@ -277,17 +277,29 @@
     <div class="node-panel__actions" *ngIf="manifestTarget(node) || canListPods(node)">
       <ng-container *ngIf="manifestTarget(node)">
         <button pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-file"
-                [label]="node.kind === 'container' ? 'Workload YAML' : 'YAML'"
+                [label]="node.kind === 'container' ? 'Workload YAML' : 'YAML'" title="YAML (y)"
                 (click)="showManifest(node)"></button>
         <button pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-info-circle"
-                [label]="node.kind === 'container' ? 'Describe workload' : 'Describe'"
+                [label]="node.kind === 'container' ? 'Describe workload' : 'Describe'" title="Describe (d)"
                 (click)="showDescribe(node)"></button>
       </ng-container>
       <button *ngIf="canListPods(node)" pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-align-left"
-              label="Logs" [disabled]="overlayPodsLoading || !overlayPods.length"
-              [title]="overlayPods.length ? 'Container logs' : 'No pods to read logs from'"
+              label="Logs" title="Logs (l)" [disabled]="overlayPodsLoading || !overlayPods.length"
               (click)="showLogs(node)"></button>
+      <button *ngIf="canShell(node)" pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-desktop"
+              label="Shell" [title]="canScale(node) ? 'Shell' : 'Shell (s)'" [disabled]="overlayPodsLoading || !overlayPods.length"
+              (click)="openShell(node)"></button>
     </div>
+    <div class="node-panel__actions node-panel__actions--danger" *ngIf="canScale(node) || canRestart(node) || canDelete(node)">
+      <button *ngIf="canScale(node)" pButton type="button" class="p-button-sm p-button-outlined p-button-secondary"
+              icon="pi pi-sort-alt" label="Scale" title="Scale (s)" (click)="openScale(node)"></button>
+      <button *ngIf="canRestart(node)" pButton type="button" class="p-button-sm p-button-outlined p-button-secondary"
+              icon="pi pi-refresh" label="Restart" title="Rollout restart (r)" (click)="restart(node)"></button>
+      <button *ngIf="canDelete(node)" pButton type="button" class="p-button-sm p-button-outlined p-button-danger"
+              icon="pi pi-trash" [label]="node.kind === 'pod' ? 'Kill' : 'Delete'" title="Delete (Ctrl+D)"
+              (click)="deleteNode(node)"></button>
+    </div>
+    <div class="node-panel__keys">Keys: y yaml · d describe · l logs · s {{ canScale(node) ? 'scale' : 'shell' }} · r restart · Ctrl+D delete</div>
 
     <ng-container *ngIf="canListPods(node)">
       <div class="node-panel__section">Pods</div>
@@ -311,6 +323,12 @@
             <button pButton type="button" class="p-button-sm p-button-text p-button-icon-only" icon="pi pi-align-left"
                     [title]="'Logs of ' + pod.name" [attr.aria-label]="'Logs of ' + pod.name"
                     (click)="showLogs(node, pod)"></button>
+            <button pButton type="button" class="p-button-sm p-button-text p-button-icon-only" icon="pi pi-desktop"
+                    [title]="'Shell in ' + pod.name" [attr.aria-label]="'Shell in ' + pod.name"
+                    (click)="openShell(node, pod)"></button>
+            <button pButton type="button" class="p-button-sm p-button-text p-button-icon-only p-button-danger" icon="pi pi-trash"
+                    [title]="'Kill ' + pod.name" [attr.aria-label]="'Kill ' + pod.name"
+                    (click)="deletePod(pod)"></button>
           </div>
         </li>
       </ul>
@@ -341,7 +359,8 @@
 
 <!-- Container logs of the pods behind the selected block -->
 <p-dialog
-  [(visible)]="logs.visible"
+  [visible]="logs.visible"
+  (visibleChange)="onLogsVisibleChange($event)"
   [header]="logs.title"
   [modal]="true"
   [dismissableMask]="true"
@@ -368,8 +387,13 @@
         <option *ngFor="let lines of logLineOptions" [ngValue]="lines">last {{ lines }}</option>
       </select>
     </label>
+    <label class="logs-dialog__check" title="Keep reading new lines as they are written (kubectl logs -f)">
+      <input type="checkbox" [ngModel]="logs.follow" [disabled]="logs.previous"
+             (ngModelChange)="onLogsOptionChange({ follow: $event })" />
+      Follow
+    </label>
     <label class="logs-dialog__check" title="Log of the instance before the last restart (e.g. after a crash)">
-      <input type="checkbox" [ngModel]="logs.previous" (ngModelChange)="onLogsOptionChange({ previous: $event })" />
+      <input type="checkbox" [ngModel]="logs.previous" (ngModelChange)="onLogsOptionChange({ previous: $event, follow: false })" />
       Previous instance
     </label>
     <button pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-refresh" label="Reload"
@@ -379,8 +403,38 @@
   <pre #logsText class="manifest-dialog__yaml logs-dialog__text" *ngIf="!logs.error"
        [class.logs-dialog__text--loading]="logs.loading">{{ logs.text || (logs.loading ? 'Loading…' : '(no log lines)') }}</pre>
   <ng-template pTemplate="footer">
-    <span class="manifest-dialog__note">Read-only snapshot. Reload to read new lines.</span>
+    <span class="manifest-dialog__note">{{ logs.follow ? 'Following: new lines appear as they are written.' : 'Snapshot. Tick Follow or Reload to read new lines.' }}</span>
     <button pButton type="button" class="p-button-sm p-button-outlined" [icon]="logs.copied ? 'pi pi-check' : 'pi pi-copy'"
             [label]="logs.copied ? 'Copied' : 'Copy'" [disabled]="!logs.text" (click)="copyLogs()"></button>
   </ng-template>
 </p-dialog>
+
+<!-- Scale a Deployment or StatefulSet -->
+<p-dialog
+  [(visible)]="scaleDialog.visible"
+  [header]="'Scale ' + scaleDialog.name"
+  [modal]="true"
+  [draggable]="false"
+  [style]="{ width: 'min(380px, 92vw)' }"
+  styleClass="manifest-dialog">
+  <form class="scale-dialog" (ngSubmit)="applyScale()">
+    <label for="scale-replicas">Replicas</label>
+    <input id="scale-replicas" name="replicas" type="number" min="0" max="1000" step="1" pInputText
+           [(ngModel)]="scaleDialog.replicas" required autofocus />
+    <p class="scale-dialog__hint">0 stops every pod of the workload.</p>
+  </form>
+  <ng-template pTemplate="footer">
+    <button pButton type="button" class="p-button-sm p-button-text" label="Cancel" (click)="scaleDialog.visible = false"></button>
+    <button pButton type="button" class="p-button-sm" icon="pi pi-check" label="Scale" [loading]="scaleDialog.busy"
+            [disabled]="scaleDialog.replicas === null || scaleDialog.replicas < 0" (click)="applyScale()"></button>
+  </ng-template>
+</p-dialog>
+
+<!-- Shell in a container -->
+<app-pod-shell-dialog
+  [(visible)]="shell.visible"
+  [namespace]="namespace"
+  [pod]="shell.pod"
+  [container]="shell.container"
+  [containers]="shell.containers">
+</app-pod-shell-dialog>

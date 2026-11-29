@@ -17,11 +17,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Component, NgZone, OnDestroy, OnInit } from '@angular/core';
+import { Component, Input, NgZone, OnChanges, OnDestroy, SimpleChanges } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { DiagramFilters } from '../diagram/diagram.component';
-import { Topology, TopologyNode, ViewerScope } from '../model/topology';
+import { Topology, TopologyNode } from '../model/topology';
 import { KubeExplorerService } from '../services/kube-explorer.service';
+import { ViewStateService } from '../services/view-state.service';
 
 const FILTERS_KEY = 'izykube:filters';
 const REFRESH_MS = 10000;
@@ -29,23 +30,19 @@ const REFRESH_MS = 10000;
 const ACTIVE_REFRESH_MS = 3000;
 
 /**
- * Main page. In cluster scope it starts from the grid of namespaces; selecting one shows its live,
- * read-only diagram, refreshed periodically, with a way back to the grid. In namespace scope it
- * shows the diagram of the namespace IzyKube is deployed in.
+ * Live diagram of one namespace, refreshed periodically, with a way back to the page it was
+ * opened from (dashboard or namespace table).
  */
 @Component({
   selector: 'app-kube-topology',
   templateUrl: './kube-topology.component.html',
   styleUrls: ['./kube-topology.component.scss']
 })
-export class KubeTopologyComponent implements OnInit, OnDestroy {
-  namespace: string | null = null;
-  /** Null until /info answers. */
-  scope: ViewerScope | null = null;
+export class KubeTopologyComponent implements OnChanges, OnDestroy {
+  @Input() namespace: string | null = null;
   topology: Topology | null = null;
   loading = false;
   loadError: string | null = null;
-  refreshedAt: Date | null = null;
   autoRefresh = true;
   filterText = '';
   filters: DiagramFilters = { containers: true, configuration: true, rbac: true, policies: true };
@@ -53,47 +50,29 @@ export class KubeTopologyComponent implements OnInit, OnDestroy {
   private loadSubscription?: Subscription;
   private refreshTimer?: ReturnType<typeof setTimeout>;
 
-  constructor(private kube: KubeExplorerService, private zone: NgZone) {
+  constructor(private kube: KubeExplorerService, private view: ViewStateService, private zone: NgZone) {
     this.filters = this.restoreFilters();
   }
 
-  ngOnInit(): void {
-    this.kube.getInfo().subscribe({
-      next: info => {
-        this.scope = info.scope;
-        if (info.scope === 'namespace') {
-          this.open(info.namespace);
-        }
-      },
-      error: error => {
-        this.loadError = error?.error?.message || 'Unable to reach IzyKube.';
-      }
-    });
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['namespace']) {
+      this.stop();
+      this.topology = null;
+      this.loadError = null;
+      this.refresh();
+    }
   }
 
   ngOnDestroy(): void {
     this.stop();
   }
 
-  /** The grid is shown in cluster scope until a namespace is selected. */
-  get showGrid(): boolean {
-    return this.scope === 'cluster' && !this.namespace;
+  back(): void {
+    this.view.back();
   }
 
-  open(namespace: string): void {
-    this.stop();
-    this.namespace = namespace;
-    this.topology = null;
-    this.loadError = null;
-    this.refreshedAt = null;
-    this.refresh();
-  }
-
-  backToNamespaces(): void {
-    this.stop();
-    this.namespace = null;
-    this.topology = null;
-    this.loadError = null;
+  get backLabel(): string {
+    return this.view.current.previous === 'namespaces' ? 'Namespaces' : 'Dashboard';
   }
 
   get nodeCount(): number {
@@ -134,7 +113,6 @@ export class KubeTopologyComponent implements OnInit, OnDestroy {
       next: topology => {
         this.topology = topology;
         this.loadError = null;
-        this.refreshedAt = new Date();
         this.loading = false;
         this.scheduleRefresh();
       },

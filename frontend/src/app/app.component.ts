@@ -18,8 +18,10 @@
  */
 
 import { Component, OnInit } from '@angular/core';
-import { ViewerScope } from './model/topology';
+import { Observable } from 'rxjs';
+import { MenuView } from './layout/header/header.component';
 import { KubeExplorerService } from './services/kube-explorer.service';
+import { ViewState, ViewStateService } from './services/view-state.service';
 
 @Component({
   selector: 'app-root',
@@ -29,20 +31,21 @@ import { KubeExplorerService } from './services/kube-explorer.service';
 export class AppComponent implements OnInit {
 
   title = 'Izykube';
-  namespace: string | null = null;
-  scope: ViewerScope | null = null;
   connected: boolean | null = null;
+  readonly state$: Observable<ViewState>;
 
-  constructor(private kube: KubeExplorerService) {}
+  constructor(private kube: KubeExplorerService, private view: ViewStateService) {
+    this.state$ = view.state$;
+  }
 
   ngOnInit(): void {
     this.kube.getInfo().subscribe({
-      next: info => {
-        this.namespace = info.namespace;
-        this.scope = info.scope;
-        this.connected = true;
-      },
+      next: () => this.connected = true,
       error: () => this.connected = false
     });
+  }
+
+  navigate(view: MenuView): void {
+    this.view.show(view);
   }
 }

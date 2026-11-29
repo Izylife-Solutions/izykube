@@ -26,7 +26,6 @@ import io.fabric8.kubernetes.api.model.NamespaceBuilder;
 import io.fabric8.kubernetes.api.model.NamespaceList;
 import io.fabric8.kubernetes.api.model.NamespaceListBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
-import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.dsl.NonNamespaceOperation;
 import io.fabric8.kubernetes.client.dsl.Resource;
 import org.junit.jupiter.api.Test;
@@ -42,10 +41,7 @@ class NamespaceAccessTest {
 
     private final KubernetesClient client = mock(KubernetesClient.class);
     private final NonNamespaceOperation<Namespace, NamespaceList, Resource<Namespace>> namespaces = mock(NonNamespaceOperation.class);
-
-    private NamespaceAccess access(String scope) {
-        return new NamespaceAccess(client, new ViewerProperties("izykube", scope, client));
-    }
+    private final NamespaceAccess access = new NamespaceAccess(client, new ViewerProperties("izykube", client));
 
     private static Namespace namespace(String name, String phase) {
         return new NamespaceBuilder().withNewMetadata().withName(name).endMetadata()
@@ -53,64 +49,38 @@ class NamespaceAccessTest {
     }
 
     @Test
-    void namespaceScopeOnlyShowsAndAllowsTheHomeNamespace() {
-        NamespaceAccess access = access("namespace");
-
-        assertThat(access.visibleNamespaces()).containsExactly(new NamespaceSummaryDTO("izykube", "Active", true, null));
-        assertThat(access.require("izykube")).isEqualTo("izykube");
-        assertThatThrownBy(() -> access.require("kube-system"))
-                .isInstanceOf(KubernetesExplorerService.ResourceNotFoundException.class);
-        verifyNoInteractions(client);
-    }
-
-    @Test
-    void clusterScopeListsEveryNamespaceWithTheHomeOneFirst() {
+    void listsEveryNamespaceExceptTheOneIzyKubeRunsIn() {
         when(client.namespaces()).thenReturn(namespaces);
         when(namespaces.list()).thenReturn(new NamespaceListBuilder()
                 .withItems(namespace("shop", "Active"), namespace("izykube", "Active"), namespace("old", "Terminating"))
                 .build());
 
-        assertThat(access("cluster").visibleNamespaces()).containsExactly(
-                new NamespaceSummaryDTO("izykube", "Active", true, null),
-                new NamespaceSummaryDTO("old", "Terminating", false, null),
-                new NamespaceSummaryDTO("shop", "Active", false, null));
+        assertThat(access.visibleNamespaces()).containsExactly(
+                new NamespaceSummaryDTO("old", "Terminating", null),
+                new NamespaceSummaryDTO("shop", "Active", null));
     }
 
     @Test
-    void clusterScopeFallsBackToTheHomeNamespaceWithoutPermissionToListNamespaces() {
-        when(client.namespaces()).thenReturn(namespaces);
-        when(namespaces.list()).thenThrow(new KubernetesClientException("forbidden", 403, null));
-
-        assertThat(access("cluster").visibleNamespaces()).containsExactly(new NamespaceSummaryDTO("izykube", "Active", true, null));
-    }
-
-    @Test
-    void clusterScopeAllowsExistingNamespacesOnly() {
+    void allowsExistingNamespacesButNotIzyKubeItself() {
         Resource<Namespace> shop = mock(Resource.class);
         Resource<Namespace> missing = mock(Resource.class);
         when(client.namespaces()).thenReturn(namespaces);
         when(namespaces.withName("shop")).thenReturn(shop);
         when(namespaces.withName("missing")).thenReturn(missing);
         when(shop.get()).thenReturn(namespace("shop", "Active"));
-        NamespaceAccess access = access("cluster");
 
         assertThat(access.require("shop")).isEqualTo("shop");
         assertThatThrownBy(() -> access.require("missing"))
+                .isInstanceOf(KubernetesExplorerService.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> access.require("izykube"))
                 .isInstanceOf(KubernetesExplorerService.ResourceNotFoundException.class);
     }
 
     @Test
     void rejectsNamesThatAreNotNamespaceNames() {
-        NamespaceAccess access = access("cluster");
-
         assertThatThrownBy(() -> access.require("../secrets")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> access.require("Shop")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> access.require(null)).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(client);
-    }
-
-    @Test
-    void rejectsAnUnknownScope() {
-        assertThatThrownBy(() -> access("everything")).isInstanceOf(IllegalStateException.class);
     }
 }

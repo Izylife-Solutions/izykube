@@ -29,19 +29,26 @@ import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodStatus;
 import io.fabric8.kubernetes.api.model.Secret;
 import io.fabric8.kubernetes.client.KubernetesClient;
+import io.fabric8.kubernetes.client.dsl.LogWatch;
 import io.fabric8.kubernetes.client.utils.Serialization;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -142,6 +149,47 @@ public class KubernetesExplorerService {
      * log of the previous, terminated instance (after a restart or a crash).
      */
     public String getPodLogs(String namespace, String podName, String container, boolean previous, Integer tailLines) {
+        String target = resolveContainer(namespace, podName, container);
+        int lines = tailLines(tailLines);
+        var resource = kubernetesClient.pods().inNamespace(namespace).withName(podName).inContainer(target);
+        String log = previous
+                ? resource.terminated().tailingLines(lines).getLog()
+                : resource.tailingLines(lines).getLog();
+        return log == null ? "" : log;
+    }
+
+    /**
+     * Streams a container log as it is written ({@code kubectl logs -f}), starting with the last
+     * lines. Each line is one {@code line} event; an {@code end} event marks the end of the stream
+     * (container stopped), so the browser does not reconnect.
+     */
+    public SseEmitter followPodLogs(String namespace, String podName, String container, Integer tailLines) {
+        String target = resolveContainer(namespace, podName, container);
+        LogWatch watch = kubernetesClient.pods().inNamespace(namespace).withName(podName).inContainer(target)
+                .tailingLines(tailLines(tailLines)).watchLog();
+        SseEmitter emitter = new SseEmitter(0L);
+        emitter.onCompletion(watch::close);
+        emitter.onTimeout(watch::close);
+        emitter.onError(error -> watch.close());
+        Thread.ofVirtual().name("izykube-logs-" + podName).start(() -> {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(watch.getOutput(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    emitter.send(SseEmitter.event().name("line").data(line, MediaType.TEXT_PLAIN));
+                }
+                emitter.send(SseEmitter.event().name("end").data("", MediaType.TEXT_PLAIN));
+                emitter.complete();
+            } catch (IOException | IllegalStateException ex) {
+                // browser closed the stream, or the log ended
+                emitter.complete();
+            } finally {
+                watch.close();
+            }
+        });
+        return emitter;
+    }
+
+    private String resolveContainer(String namespace, String podName, String container) {
         if (!StringUtils.hasText(podName)) {
             throw new IllegalArgumentException("Pod name is required.");
         }
@@ -154,12 +202,11 @@ public class KubernetesExplorerService {
         if (target == null || !containers.contains(target)) {
             throw new ResourceNotFoundException("Container " + container + " not found in pod " + podName);
         }
-        int lines = tailLines == null ? DEFAULT_TAIL_LINES : Math.max(1, Math.min(tailLines, MAX_TAIL_LINES));
-        var resource = kubernetesClient.pods().inNamespace(namespace).withName(podName).inContainer(target);
-        String log = previous
-                ? resource.terminated().tailingLines(lines).getLog()
-                : resource.tailingLines(lines).getLog();
-        return log == null ? "" : log;
+        return target;
+    }
+
+    private static int tailLines(Integer requested) {
+        return requested == null ? DEFAULT_TAIL_LINES : Math.max(1, Math.min(requested, MAX_TAIL_LINES));
     }
 
     static List<String> containerNames(Pod pod) {

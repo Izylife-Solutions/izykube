@@ -1,0 +1,114 @@
+<!--
+  IzyKube
+  Copyright (c) 2026-present Izylife Solutions s.r.l.
+  Author: Giuseppe Cassata
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License,
+  or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<section class="dash">
+  <header class="dash__toolbar">
+    <div class="dash__title">
+      <span class="dash__label">Cluster</span>
+      <h1>Dashboard</h1>
+    </div>
+    <div class="dash__controls">
+      <span class="p-input-icon-left">
+        <i class="pi pi-search"></i>
+        <input pInputText type="search" placeholder="Find namespace" [(ngModel)]="filterText" aria-label="Find namespace" />
+      </span>
+      <label class="dash__select">
+        Sort
+        <select [(ngModel)]="sort" aria-label="Sort namespaces">
+          <option value="health">Problems first</option>
+          <option value="name">Name</option>
+        </select>
+      </label>
+      <label class="dash__check"><input type="checkbox" [(ngModel)]="hideEmpty" /> Hide empty</label>
+      <button pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-list" label="Table" (click)="showTable()"></button>
+      <button pButton type="button" class="p-button-sm" icon="pi pi-refresh" label="Refresh" [loading]="loading" (click)="refresh()"></button>
+    </div>
+  </header>
+
+  <div class="dash__error" *ngIf="loadError"><i class="pi pi-exclamation-circle"></i> {{ loadError }}</div>
+
+  <div class="dash__body">
+    <div class="dash__loading" *ngIf="!namespaces.length && loading">
+      <p-progressSpinner strokeWidth="4" [style]="{ width: '42px', height: '42px' }"></p-progressSpinner>
+      <span>Reading the cluster…</span>
+    </div>
+
+    <section class="dash-summary" *ngIf="namespaces.length" aria-label="Cluster health">
+      <app-donut [segments]="clusterSegments" [size]="150" [thickness]="16"
+                 [centerValue]="totals.ready + '/' + totals.pods" centerLabel="pods ready"
+                 [ariaLabel]="totals.ready + ' of ' + totals.pods + ' pods ready, ' + totals.failing + ' failing'"></app-donut>
+      <ul class="dash-legend">
+        <li *ngFor="let segment of clusterSegments">
+          <span class="dash-legend__swatch" [style.background]="segment.color"></span>
+          <i class="pi" [ngClass]="segment.icon"></i>
+          <span class="dash-legend__label">{{ segment.label }}</span>
+          <span class="dash-legend__value">{{ segment.value }}</span>
+        </li>
+      </ul>
+      <div class="dash-figures">
+        <div class="dash-figure">
+          <span class="dash-figure__value">{{ namespaces.length }}</span>
+          <span class="dash-figure__label">namespaces</span>
+        </div>
+        <div class="dash-figure" [class.dash-figure--bad]="countWith('failing')">
+          <span class="dash-figure__value">{{ countWith('failing') }}</span>
+          <span class="dash-figure__label"><i class="pi pi-exclamation-triangle"></i> with failing pods</span>
+        </div>
+        <div class="dash-figure">
+          <span class="dash-figure__value">{{ countWith('progress') }}</span>
+          <span class="dash-figure__label"><i class="pi pi-sync"></i> not all ready</span>
+        </div>
+        <div class="dash-figure">
+          <span class="dash-figure__value">{{ totals.workloads }}</span>
+          <span class="dash-figure__label">workloads</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="dash-grid">
+      <button type="button" class="ns-card" *ngFor="let ns of widgets; trackBy: trackByName"
+              [class.ns-card--failing]="health(ns) === 'failing'" [class.ns-card--terminating]="ns.phase !== 'Active'"
+              [attr.aria-label]="'Open the diagram of ' + ns.name" (click)="open(ns)">
+        <div class="ns-card__head">
+          <span class="ns-card__name" [title]="ns.name">{{ ns.name }}</span>
+          <span class="ns-card__phase" *ngIf="ns.phase !== 'Active'">{{ ns.phase }}</span>
+        </div>
+        <div class="ns-card__body">
+          <app-donut [segments]="segments(ns)" [size]="104" [thickness]="11"
+                     [centerValue]="ns.pods === null ? '–' : (ns.readyPods + '/' + ns.pods)" centerLabel="ready"
+                     [ariaLabel]="summary(ns)"></app-donut>
+          <ul class="ns-card__legend">
+            <li *ngFor="let segment of segments(ns)" [class.ns-card__legend--zero]="!segment.value">
+              <span class="dash-legend__swatch" [style.background]="segment.color"></span>
+              <span>{{ segment.label }}</span>
+              <span class="dash-legend__value">{{ segment.value }}</span>
+            </li>
+          </ul>
+        </div>
+        <div class="ns-card__foot">
+          <span class="ns-card__health" [ngClass]="'ns-card__health--' + health(ns)">
+            <i class="pi" [ngClass]="healthIcon(ns)"></i> {{ healthLabel(ns) }}
+          </span>
+          <span class="ns-card__meta">{{ ns.workloads ?? '–' }} {{ ns.workloads === 1 ? 'workload' : 'workloads' }} · {{ age(ns.created) }}</span>
+        </div>
+      </button>
+    </div>
+    <p class="dash__empty" *ngIf="namespaces.length && !widgets.length">No namespace matches the filter.</p>
+  </div>
+</section>

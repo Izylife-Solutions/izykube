@@ -22,19 +22,23 @@ import {
   ChangeDetectorRef,
   Component,
   ElementRef,
+  EventEmitter,
   HostListener,
   Input,
   NgZone,
   OnChanges,
   OnDestroy,
+  Output,
   SimpleChanges,
   ViewChild
 } from '@angular/core';
+import { ConfirmationService } from 'primeng/api';
 import { OverlayPanel } from 'primeng/overlaypanel';
 import { Subscription, finalize } from 'rxjs';
 import interact from 'interactjs';
 import { IconService } from '../services/icon.service';
 import { KubeExplorerService } from '../services/kube-explorer.service';
+import { NotificationService } from '../services/notification.service';
 import { PodSummary, Topology, TopologyLink, TopologyLinkType, TopologyNode, parseNodeId } from '../model/topology';
 import { Point, layoutTopology } from './topology-layout';
 
@@ -84,10 +88,16 @@ export interface LogViewer {
   container: string | null;
   previous: boolean;
   tailLines: number;
+  /** Follow the log as it is written (kubectl logs -f). */
+  follow: boolean;
   text: string;
   loading: boolean;
   error: string | null;
   copied: boolean;
+}
+
+function actionError(error: any): string {
+  return error?.error?.message || error?.message || 'The cluster refused the request.';
 }
 
 /** Message of a failed text request (the error body is text, possibly JSON). */
@@ -149,6 +159,8 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() topology: Topology | null = null;
   @Input() filterText = '';
   @Input() filters: DiagramFilters = { containers: true, configuration: true, rbac: true, policies: true };
+  /** An action changed the cluster: the page reloads the diagram. */
+  @Output() changed = new EventEmitter<void>();
 
   @ViewChild('diagramCanvas', { static: true }) diagramCanvas!: ElementRef<HTMLDivElement>;
   @ViewChild('diagramGrid', { static: true }) diagramGrid!: ElementRef<HTMLDivElement>;
@@ -183,16 +195,24 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   /** Log viewer: one container of one of the pods behind the selected block. */
   logs: LogViewer = {
-    visible: false, title: '', pods: [], pod: null, container: null, previous: false, tailLines: 500,
+    visible: false, title: '', pods: [], pod: null, container: null, previous: false, tailLines: 500, follow: false,
     text: '', loading: false, error: null, copied: false
   };
   readonly logLineOptions = [100, 500, 1000, 5000];
+  /** Lines kept while following a log. */
+  static readonly FOLLOW_MAX_LINES = 10000;
+
+  shell: { visible: boolean; pod: string | null; container: string | null; containers: string[] } =
+    { visible: false, pod: null, container: null, containers: [] };
+
+  scaleDialog: { visible: boolean; kind: string; name: string; replicas: number; busy: boolean } =
+    { visible: false, kind: '', name: '', replicas: 1, busy: false };
 
   overlayPods: PodSummary[] = [];
   overlayPodsLoading = false;
   overlayPodsError: string | null = null;
 
-  private namespace: string | null = null;
+  namespace: string | null = null;
   private positions = new Map<string, Point>();
   private draggedIds = new Set<string>();
   private matchIds: Set<string> | null = null;
@@ -205,6 +225,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
   private podsSubscription?: Subscription;
   private manifestSubscription?: Subscription;
   private logsSubscription?: Subscription;
+  private logStream?: EventSource;
   private readonly listeners: Array<() => void> = [];
   private fitPending = false;
   /** True until the user pans, zooms or drags: the view keeps fitting the diagram when the canvas resizes. */
@@ -215,7 +236,9 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     private iconService: IconService,
     private kubeExplorerService: KubeExplorerService,
     private zone: NgZone,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
+    private confirmation: ConfirmationService,
+    private notifications: NotificationService
   ) {
     this.minimapVisible = this.restoreFlag(this.minimapPreferenceKey, true);
   }
@@ -260,6 +283,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     this.podsSubscription?.unsubscribe();
     this.manifestSubscription?.unsubscribe();
     this.logsSubscription?.unsubscribe();
+    this.stopFollowing();
   }
 
   // ------------------------------------------------------------------ model
@@ -619,6 +643,11 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
       return;
     }
     this.logsSubscription?.unsubscribe();
+    this.stopFollowing();
+    if (this.logs.follow && !this.logs.previous) {
+      this.followLogs(namespace, pod);
+      return;
+    }
     this.logs = { ...this.logs, loading: true, error: null, copied: false };
     this.logsSubscription = this.kubeExplorerService.getLogs(namespace, pod, {
       container: this.logs.container ?? undefined,
@@ -644,6 +673,76 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     });
   }
 
+  onLogsVisibleChange(visible: boolean): void {
+    this.logs = { ...this.logs, visible };
+    if (!visible) {
+      this.logsSubscription?.unsubscribe();
+      this.stopFollowing();
+    }
+  }
+
+  /** kubectl logs -f: the last lines, then each new line as it is written. */
+  private followLogs(namespace: string, pod: string): void {
+    const url = this.kubeExplorerService.followLogsUrl(namespace, pod, {
+      container: this.logs.container ?? undefined,
+      tailLines: this.logs.tailLines
+    });
+    this.logs = { ...this.logs, text: '', loading: true, error: null, copied: false };
+    const stream = new EventSource(url);
+    this.logStream = stream;
+    let lines: string[] = [];
+    let pending = false;
+    const flush = () => {
+      pending = false;
+      if (lines.length > DiagramComponent.FOLLOW_MAX_LINES) {
+        lines = lines.slice(-DiagramComponent.FOLLOW_MAX_LINES);
+      }
+      const element = this.logsText?.nativeElement;
+      const atBottom = !element || element.scrollHeight - element.scrollTop - element.clientHeight < 40;
+      this.logs = { ...this.logs, text: lines.join('\n'), loading: false };
+      this.cdr.markForCheck();
+      if (atBottom) {
+        setTimeout(() => {
+          const el = this.logsText?.nativeElement;
+          if (el) {
+            el.scrollTop = el.scrollHeight;
+          }
+        });
+      }
+    };
+    this.zone.runOutsideAngular(() => {
+      stream.addEventListener('line', event => {
+        lines.push((event as MessageEvent).data);
+        if (!pending) {
+          pending = true;
+          setTimeout(() => this.zone.run(flush), 150);
+        }
+      });
+      stream.addEventListener('end', () => this.zone.run(() => {
+        this.stopFollowing();
+        flush();
+        this.logs = { ...this.logs, follow: false };
+        this.notifications.info('Log ended', 'The container stopped writing to its log.');
+      }));
+      stream.onopen = () => this.zone.run(() => {
+        this.logs = { ...this.logs, loading: false };
+        this.cdr.markForCheck();
+      });
+      stream.onerror = () => this.zone.run(() => {
+        if (stream.readyState === EventSource.CLOSED) {
+          this.stopFollowing();
+          this.logs = { ...this.logs, loading: false, follow: false, error: this.logs.text ? null : 'Unable to follow the logs.' };
+          this.cdr.markForCheck();
+        }
+      });
+    });
+  }
+
+  private stopFollowing(): void {
+    this.logStream?.close();
+    this.logStream = undefined;
+  }
+
   copyLogs(): void {
     navigator.clipboard?.writeText(this.logs.text).then(() => {
       this.logs = { ...this.logs, copied: true };
@@ -656,6 +755,165 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
       this.manifest = { ...this.manifest, copied: true };
       this.cdr.markForCheck();
     });
+  }
+
+  // ------------------------------------------------------------------ actions (k9s-style)
+
+  canScale(node: TopologyNode): boolean {
+    return (node.kind === 'deployment' || node.kind === 'statefulset') && node.status !== 'missing';
+  }
+
+  canRestart(node: TopologyNode): boolean {
+    return (node.kind === 'deployment' || node.kind === 'statefulset' || node.kind === 'daemonset') && node.status !== 'missing';
+  }
+
+  canDelete(node: TopologyNode): boolean {
+    return node.kind !== 'container' && !!this.manifestTarget(node);
+  }
+
+  canShell(node: TopologyNode): boolean {
+    return this.canListPods(node) && node.kind !== 'job';
+  }
+
+  openScale(node: TopologyNode): void {
+    if (!this.canScale(node)) {
+      return;
+    }
+    this.nodeOverlay?.hide();
+    this.scaleDialog = { visible: true, kind: node.kind, name: node.name, replicas: node.replicas ?? 1, busy: false };
+  }
+
+  applyScale(): void {
+    const namespace = this.namespace;
+    const { kind, name, replicas } = this.scaleDialog;
+    if (!namespace || !Number.isInteger(replicas) || replicas < 0) {
+      return;
+    }
+    this.scaleDialog = { ...this.scaleDialog, busy: true };
+    this.kubeExplorerService.scale(namespace, kind, name, replicas).pipe(
+      finalize(() => {
+        this.scaleDialog = { ...this.scaleDialog, busy: false };
+        this.cdr.markForCheck();
+      })
+    ).subscribe({
+      next: () => {
+        this.scaleDialog = { ...this.scaleDialog, visible: false };
+        this.notifications.success('Scaled', `${KIND_LABELS[kind] ?? kind} ${name} → ${replicas} replicas`);
+        this.changed.emit();
+      },
+      error: error => this.notifications.error('Scale failed', actionError(error))
+    });
+  }
+
+  restart(node: TopologyNode): void {
+    const namespace = this.namespace;
+    if (!namespace || !this.canRestart(node)) {
+      return;
+    }
+    this.nodeOverlay?.hide();
+    const label = `${KIND_LABELS[node.kind] ?? node.kind} ${node.name}`;
+    this.confirmation.confirm({
+      header: 'Rollout restart',
+      message: `Restart ${label} in ${namespace}? Its pods are replaced one by one.`,
+      icon: 'pi pi-refresh',
+      acceptLabel: 'Restart',
+      rejectLabel: 'Cancel',
+      accept: () => this.kubeExplorerService.restart(namespace, node.kind, node.name).subscribe({
+        next: () => {
+          this.notifications.success('Restarting', label);
+          this.changed.emit();
+        },
+        error: error => this.notifications.error('Restart failed', actionError(error))
+      })
+    });
+  }
+
+  deleteNode(node: TopologyNode): void {
+    const target = this.manifestTarget(node);
+    if (!target || !this.canDelete(node)) {
+      return;
+    }
+    this.confirmDelete(target.kind, target.name);
+  }
+
+  deletePod(pod: PodSummary): void {
+    this.confirmDelete('pod', pod.name);
+  }
+
+  private confirmDelete(kind: string, name: string): void {
+    const namespace = this.namespace;
+    if (!namespace) {
+      return;
+    }
+    this.nodeOverlay?.hide();
+    const label = `${KIND_LABELS[kind] ?? kind} ${name}`;
+    this.confirmation.confirm({
+      header: kind === 'pod' ? 'Kill pod' : 'Delete',
+      message: kind === 'pod'
+        ? `Delete pod ${name} in ${namespace}? If a controller owns it, a new pod replaces it.`
+        : `Delete ${label} in ${namespace}? This cannot be undone.`,
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: kind === 'pod' ? 'Kill' : 'Delete',
+      rejectLabel: 'Cancel',
+      acceptButtonStyleClass: 'p-button-danger',
+      accept: () => this.kubeExplorerService.deleteObject(namespace, kind, name).subscribe({
+        next: () => {
+          this.notifications.success('Deleted', label);
+          this.changed.emit();
+        },
+        error: error => this.notifications.error('Delete failed', actionError(error))
+      })
+    });
+  }
+
+  /** Opens a shell in a pod behind the block (the given one, else a running one); a container block preselects its container. */
+  openShell(node: TopologyNode, pod?: PodSummary): void {
+    const chosen = pod ?? this.overlayPods.find(p => p.status === 'Running') ?? this.overlayPods[0];
+    if (!chosen) {
+      return;
+    }
+    this.nodeOverlay?.hide();
+    const containers = chosen.containers ?? [];
+    const preferred = node.kind === 'container' && containers.includes(node.name) ? node.name : containers[0] ?? null;
+    this.shell = { visible: true, pod: chosen.name, container: preferred, containers };
+  }
+
+  /** k9s-style keys on the selected block (only while its panel is open and no dialog is). */
+  @HostListener('document:keydown', ['$event'])
+  onShortcut(event: KeyboardEvent): void {
+    const node = this.selectedNode;
+    const target = event.target as HTMLElement | null;
+    if (!node || !this.nodeOverlay?.overlayVisible || this.manifest.visible || this.logs.visible
+      || this.shell.visible || this.scaleDialog.visible || event.altKey || event.metaKey
+      || (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) {
+      return;
+    }
+    const key = event.key.toLowerCase();
+    let handled = true;
+    if (event.ctrlKey) {
+      if (key === 'd' && this.canDelete(node)) {
+        this.deleteNode(node);
+      } else {
+        handled = false;
+      }
+    } else if (key === 'y' && this.manifestTarget(node)) {
+      this.showManifest(node);
+    } else if (key === 'd' && this.manifestTarget(node)) {
+      this.showDescribe(node);
+    } else if (key === 'l' && this.canListPods(node) && this.overlayPods.length) {
+      this.showLogs(node);
+    } else if (key === 's' && this.canScale(node)) {
+      this.openScale(node);
+    } else if (key === 's' && this.canShell(node) && this.overlayPods.length) {
+      this.openShell(node);
+    } else if (key === 'r' && this.canRestart(node)) {
+      this.restart(node);
+    } else {
+      handled = false;
+    }
+    if (handled) {
+      event.preventDefault();
+    }
   }
 
   canListPods(node: TopologyNode): boolean {

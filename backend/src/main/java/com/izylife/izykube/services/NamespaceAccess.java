@@ -38,7 +38,7 @@ import java.util.regex.Pattern;
  * namespace goes through {@link #require(String)}, so a namespace that is not listed by
  * {@link #visibleNamespaces()} can never be read, whatever the request asks for.
  * <p>
- * In namespace scope only the home namespace is visible. In cluster scope every namespace is.
+ * Every namespace of the cluster is visible except the one IzyKube runs in.
  * Per-user filtering (namespaces granted by the signed-in user's credential) plugs in here.
  */
 @Service
@@ -54,37 +54,25 @@ public class NamespaceAccess {
 
     public List<NamespaceSummaryDTO> visibleNamespaces() {
         String home = viewerProperties.getNamespace();
-        if (!viewerProperties.isClusterScope()) {
-            return List.of(new NamespaceSummaryDTO(home, "Active", true, null));
-        }
-        try {
-            return kubernetesClient.namespaces().list().getItems().stream()
-                    .map(namespace -> summary(namespace, home))
-                    .filter(Objects::nonNull)
-                    .sorted(Comparator.comparing(NamespaceSummaryDTO::home).reversed()
-                            .thenComparing(NamespaceSummaryDTO::name))
-                    .toList();
-        } catch (KubernetesClientException ex) {
-            // Cluster scope without the ClusterRole (e.g. installed with the namespace manifest).
-            log.warn("Unable to list namespaces, showing only {}: {}", home, ex.getMessage());
-            return List.of(new NamespaceSummaryDTO(home, "Active", true, null));
-        }
+        return kubernetesClient.namespaces().list().getItems().stream()
+                .map(NamespaceAccess::summary)
+                .filter(Objects::nonNull)
+                .filter(namespace -> !namespace.name().equals(home))
+                .sorted(Comparator.comparing(NamespaceSummaryDTO::name))
+                .toList();
     }
 
     /**
-     * Returns the namespace if it may be diagrammed, otherwise throws
+     * Returns the namespace if it may be used, otherwise throws
      * {@link KubernetesExplorerService.ResourceNotFoundException} (the same answer for a namespace
-     * that does not exist and for one that is not visible, so names are not disclosed).
+     * that does not exist and for a hidden one, so names are not disclosed).
      */
     public String require(String namespace) {
         String name = namespace == null ? "" : namespace.trim();
         if (!NAMESPACE_NAME.matcher(name).matches()) {
             throw new IllegalArgumentException("Invalid namespace name: " + namespace);
         }
-        if (name.equals(viewerProperties.getNamespace())) {
-            return name;
-        }
-        if (viewerProperties.isClusterScope() && exists(name)) {
+        if (!name.equals(viewerProperties.getNamespace()) && exists(name)) {
             return name;
         }
         throw new KubernetesExplorerService.ResourceNotFoundException("Namespace " + name + " not found");
@@ -99,13 +87,13 @@ public class NamespaceAccess {
         }
     }
 
-    private static NamespaceSummaryDTO summary(Namespace namespace, String home) {
+    private static NamespaceSummaryDTO summary(Namespace namespace) {
         if (namespace.getMetadata() == null || namespace.getMetadata().getName() == null) {
             return null;
         }
         String name = namespace.getMetadata().getName();
         String phase = namespace.getStatus() != null && namespace.getStatus().getPhase() != null
                 ? namespace.getStatus().getPhase() : "Active";
-        return new NamespaceSummaryDTO(name, phase, name.equals(home), namespace.getMetadata().getCreationTimestamp());
+        return new NamespaceSummaryDTO(name, phase, namespace.getMetadata().getCreationTimestamp());
     }
 }

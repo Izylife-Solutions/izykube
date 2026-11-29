@@ -24,54 +24,24 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-import java.util.Locale;
-
 /**
- * Where IzyKube runs and what it may diagram.
- * <p>
- * {@code namespace} is the home namespace: the one IzyKube is deployed in ({@code IZYKUBE_NAMESPACE}
- * overrides it, useful when running outside the cluster; otherwise the in-cluster ServiceAccount
- * namespace is used). {@code scope} ({@code IZYKUBE_SCOPE}) is {@code namespace} (default: only the
- * home namespace, with a namespace-scoped Role) or {@code cluster} (every namespace of the cluster,
- * with a ClusterRole).
+ * Where IzyKube runs. IzyKube always works on the whole cluster (ClusterRole); its own namespace
+ * ({@code IZYKUBE_NAMESPACE}, otherwise the in-cluster ServiceAccount namespace) is hidden from
+ * the dashboard.
  */
 @Component
 public class ViewerProperties {
 
-    public enum Scope { NAMESPACE, CLUSTER }
-
     private final String namespace;
-    private final Scope scope;
 
-    public ViewerProperties(@Value("${app.viewer.namespace:}") String configured,
-                            @Value("${app.viewer.scope:namespace}") String scope,
-                            KubernetesClient client) {
+    public ViewerProperties(@Value("${app.viewer.namespace:}") String configured, KubernetesClient client) {
         this.namespace = StringUtils.hasText(configured) ? configured.trim()
                 : StringUtils.hasText(client.getNamespace()) ? client.getNamespace()
-                : "default";
-        this.scope = parseScope(scope);
+                : "izykube";
     }
 
-    static Scope parseScope(String value) {
-        if (!StringUtils.hasText(value)) {
-            return Scope.NAMESPACE;
-        }
-        try {
-            return Scope.valueOf(value.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalStateException("app.viewer.scope must be 'namespace' or 'cluster', not '" + value + "'");
-        }
-    }
-
+    /** Namespace IzyKube is deployed in. */
     public String getNamespace() {
         return namespace;
-    }
-
-    public Scope getScope() {
-        return scope;
-    }
-
-    public boolean isClusterScope() {
-        return scope == Scope.CLUSTER;
     }
 }

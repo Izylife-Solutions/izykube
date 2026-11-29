@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 public class SpaForwardingController {
 
     private static final String SPA_PATH_REGEX =
-            "^(?!.*\\.)(?!api|swagger-ui|api-docs|v3|actuator|assets|static).*$";
+            "^(?!.*\\.)(?!api|ws|swagger-ui|api-docs|v3|actuator|assets|static).*$";
 
     private final Resource indexHtml;
     private final Resource fallbackHtml;

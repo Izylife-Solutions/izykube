@@ -22,11 +22,12 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { NamespaceOverview } from '../model/topology';
 import { KubeExplorerService } from '../services/kube-explorer.service';
+import { ViewStateService } from '../services/view-state.service';
 import { NamespaceGridComponent } from './namespace-grid.component';
 
 describe('NamespaceGridComponent', () => {
   const row = (name: string, pods: number | null, readyPods: number | null, failingPods: number | null): NamespaceOverview =>
-    ({ name, phase: 'Active', home: false, created: null, pods, readyPods, failingPods, workloads: 1 });
+    ({ name, phase: 'Active', created: null, pods, readyPods, failingPods, workloads: 1 });
 
   let component: NamespaceGridComponent;
 
@@ -54,12 +55,9 @@ describe('NamespaceGridComponent', () => {
     expect(component.visibleNamespaces.map(ns => ns.name)).toEqual(['web']);
   });
 
-  it('emits the selected namespace', () => {
-    const opened: string[] = [];
-    component.open.subscribe(name => opened.push(name));
-
+  it('opens the diagram of the selected namespace', () => {
     component.select(component.namespaces[1]);
 
-    expect(opened).toEqual(['web']);
+    expect(TestBed.inject(ViewStateService).current).toEqual({ view: 'diagram', namespace: 'web', previous: 'dashboard' });
   });
 });

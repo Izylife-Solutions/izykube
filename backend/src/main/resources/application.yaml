@@ -39,7 +39,5 @@ app:
       - http://0.0.0.0:*
       - http://[::1]:*
   viewer:
-    # Home namespace (the one diagrammed in namespace scope). Empty = the namespace this pod runs in.
+    # Namespace IzyKube runs in, hidden from the dashboard. Empty = the namespace of this pod.
     namespace: ${IZYKUBE_NAMESPACE:}
-    # namespace: diagram only that namespace. cluster: any namespace of the cluster (needs the ClusterRole).
-    scope: ${IZYKUBE_SCOPE:namespace}

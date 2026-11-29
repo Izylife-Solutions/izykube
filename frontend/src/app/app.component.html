@@ -17,12 +17,16 @@
   along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 
-<div class="app-shell">
-  <app-header [namespace]="namespace" [scope]="scope" [connected]="connected"></app-header>
+<div class="app-shell" *ngIf="state$ | async as state">
+  <app-header [view]="state.view" [connected]="connected" (navigate)="navigate($event)"></app-header>
 
-  <main class="app-shell__content">
-    <router-outlet></router-outlet>
+  <main class="app-shell__content" [ngSwitch]="state.view">
+    <app-dashboard *ngSwitchCase="'dashboard'"></app-dashboard>
+    <app-namespace-grid *ngSwitchCase="'namespaces'"></app-namespace-grid>
+    <app-help *ngSwitchCase="'help'"></app-help>
+    <app-kube-topology *ngSwitchCase="'diagram'" [namespace]="state.namespace"></app-kube-topology>
   </main>
 
   <p-toast position="bottom-center"></p-toast>
+  <p-confirmDialog styleClass="izy-confirm" [style]="{ width: 'min(460px, 92vw)' }"></p-confirmDialog>
 </div>

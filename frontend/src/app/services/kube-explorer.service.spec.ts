@@ -39,15 +39,36 @@ describe('KubeExplorerService', () => {
     httpMock.verify();
   });
 
-  it('reads the namespace it is deployed in and its scope', () => {
-    service.getInfo().subscribe(info => {
-      expect(info.namespace).toBe('izykube');
-      expect(info.scope).toBe('cluster');
-    });
+  it('reads the namespace it is deployed in', () => {
+    service.getInfo().subscribe(info => expect(info.namespace).toBe('izykube'));
 
     const req = httpMock.expectOne('/api/kube/info');
     expect(req.request.method).toBe('GET');
-    req.flush({ namespace: 'izykube', scope: 'cluster' });
+    req.flush({ namespace: 'izykube' });
+  });
+
+  it('sends actions with the action header', () => {
+    service.scale('shop', 'deployment', 'web', 3).subscribe();
+    service.restart('shop', 'deployment', 'web').subscribe();
+    service.deleteObject('shop', 'pod', 'web-1').subscribe();
+
+    const scale = httpMock.expectOne('/api/kube/namespaces/shop/workloads/deployment/web/scale');
+    expect(scale.request.method).toBe('POST');
+    expect(scale.request.body).toEqual({ replicas: 3 });
+    expect(scale.request.headers.get('X-IzyKube-Action')).toBe('true');
+    scale.flush(null);
+    const restart = httpMock.expectOne('/api/kube/namespaces/shop/workloads/deployment/web/restart');
+    expect(restart.request.headers.get('X-IzyKube-Action')).toBe('true');
+    restart.flush(null);
+    const del = httpMock.expectOne('/api/kube/namespaces/shop/objects/pod/web-1');
+    expect(del.request.method).toBe('DELETE');
+    expect(del.request.headers.get('X-IzyKube-Action')).toBe('true');
+    del.flush(null);
+  });
+
+  it('builds the URL that follows a container log', () => {
+    expect(service.followLogsUrl('shop', 'web-1', { container: 'app', tailLines: 100 }))
+      .toBe('/api/kube/namespaces/shop/pods/web-1/logs/stream?container=app&tailLines=100');
   });
 
   it('lists the namespaces that can be diagrammed', () => {
@@ -56,8 +77,8 @@ describe('KubeExplorerService', () => {
     const req = httpMock.expectOne('/api/kube/namespaces');
     expect(req.request.method).toBe('GET');
     req.flush([
-      { name: 'izykube', phase: 'Active', home: true, created: null, pods: 1, readyPods: 1, failingPods: 0, workloads: 1 },
-      { name: 'shop', phase: 'Active', home: false, created: null, pods: 3, readyPods: 2, failingPods: 1, workloads: 2 },
+      { name: 'izykube', phase: 'Active', created: null, pods: 1, readyPods: 1, failingPods: 0, workloads: 1 },
+      { name: 'shop', phase: 'Active', created: null, pods: 3, readyPods: 2, failingPods: 1, workloads: 2 },
     ]);
   });
 

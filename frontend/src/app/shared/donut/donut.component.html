@@ -1,0 +1,45 @@
+<!--
+  IzyKube
+  Copyright (c) 2026-present Izylife Solutions s.r.l.
+  Author: Giuseppe Cassata
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License,
+  or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<div class="donut" [style.width.px]="size" [style.height.px]="size" role="img" [attr.aria-label]="ariaLabel">
+  <svg [attr.width]="size" [attr.height]="size" [attr.viewBox]="'0 0 ' + size + ' ' + size">
+    <g [attr.transform]="'rotate(-90 ' + size / 2 + ' ' + size / 2 + ')'">
+      <circle class="donut__track" [attr.cx]="size / 2" [attr.cy]="size / 2" [attr.r]="radius"
+              [attr.stroke-width]="thickness" fill="none"></circle>
+      <circle *ngFor="let arc of arcs; trackBy: trackByKey" class="donut__arc"
+              [class.donut__arc--dim]="hovered && hovered !== arc.segment"
+              [attr.cx]="size / 2" [attr.cy]="size / 2" [attr.r]="radius" fill="none"
+              [attr.stroke]="arc.segment.color" [attr.stroke-width]="thickness"
+              [attr.stroke-dasharray]="arc.dash" [attr.stroke-dashoffset]="arc.offset"
+              (mouseenter)="hovered = arc.segment" (mouseleave)="hovered = null">
+        <title>{{ arc.segment.value }} {{ arc.segment.label | lowercase }}</title>
+      </circle>
+    </g>
+  </svg>
+  <div class="donut__center">
+    <ng-container *ngIf="hovered; else headline">
+      <span class="donut__value">{{ hovered.value }}</span>
+      <span class="donut__label"><i class="pi" [ngClass]="hovered.icon"></i> {{ hovered.label }}</span>
+    </ng-container>
+    <ng-template #headline>
+      <span class="donut__value">{{ centerValue }}</span>
+      <span class="donut__label">{{ centerLabel }}</span>
+    </ng-template>
+  </div>
+</div>

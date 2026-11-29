@@ -93,6 +93,38 @@
   color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
 }
 
+.app-header__nav {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.app-header__nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+  font-size: 0.88rem;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--izy-ink, #f2f6ff);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  &--active {
+    color: var(--izy-primary, #21d9b3);
+    background: rgba(33, 217, 179, 0.12);
+  }
+}
+
 .app-header__actions {
   display: flex;
   align-items: center;

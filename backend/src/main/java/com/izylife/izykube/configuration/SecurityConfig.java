@@ -34,6 +34,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -59,6 +60,7 @@ public class SecurityConfig {
 
         if (path.startsWith("/api")
                 || path.startsWith("/api-docs")
+                || path.startsWith("/ws")
                 || path.startsWith("/swagger-ui")) {
             return false;
         }
@@ -100,15 +102,20 @@ public class SecurityConfig {
                                 "/3rdpartylicenses.txt",
                                 "/manifest.webmanifest").permitAll()
                         .requestMatchers("/error").permitAll()
-                        // The viewer is read-only: the API only answers GET.
+                        // No login yet: the dashboard is only reachable through kubectl port-forward.
+                        // Actions (POST/DELETE) also need the ActionHeaderFilter header.
                         .requestMatchers(HttpMethod.GET, "/api/**", "/api-docs/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/**").permitAll()
+                        .requestMatchers(HttpMethod.DELETE, "/api/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/ws/**").permitAll()
                         .requestMatchers(PathRequest.toStaticResources().atCommonLocations()).permitAll()
                         .requestMatchers(SPA_ROUTE_MATCHER).permitAll()
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
-                );
+                )
+                .addFilterBefore(new ActionHeaderFilter(), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
@@ -117,7 +124,7 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(corsProperties.getAllowedOriginPatterns());
-        configuration.setAllowedMethods(List.of("GET", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
 

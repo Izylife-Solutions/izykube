@@ -17,57 +17,54 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { NO_ERRORS_SCHEMA, SimpleChange } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { Topology } from '../model/topology';
 import { KubeExplorerService } from '../services/kube-explorer.service';
+import { ViewStateService } from '../services/view-state.service';
 import { KubeTopologyComponent } from './kube-topology.component';
 
 describe('KubeTopologyComponent', () => {
   let kube: jasmine.SpyObj<KubeExplorerService>;
+  let component: KubeTopologyComponent;
 
   const topology = (namespace: string): Topology => ({ namespace, generatedAt: '', nodes: [], links: [], warnings: [] });
 
-  function create(scope: 'namespace' | 'cluster'): KubeTopologyComponent {
-    kube = jasmine.createSpyObj('KubeExplorerService', ['getInfo', 'getTopology']);
-    kube.getInfo.and.returnValue(of({ namespace: 'izykube', scope }));
+  beforeEach(() => {
+    kube = jasmine.createSpyObj('KubeExplorerService', ['getTopology']);
     kube.getTopology.and.callFake((namespace: string) => of(topology(namespace)));
     TestBed.configureTestingModule({
       declarations: [KubeTopologyComponent],
       providers: [{ provide: KubeExplorerService, useValue: kube }],
       schemas: [NO_ERRORS_SCHEMA],
     });
-    const component = TestBed.createComponent(KubeTopologyComponent).componentInstance;
+    component = TestBed.createComponent(KubeTopologyComponent).componentInstance;
     component.autoRefresh = false;
-    component.ngOnInit();
-    return component;
+  });
+
+  function show(namespace: string): void {
+    const previous = component.namespace;
+    component.namespace = namespace;
+    component.ngOnChanges({ namespace: new SimpleChange(previous, namespace, previous === null) });
   }
 
-  it('in namespace scope diagrams the namespace IzyKube is deployed in', () => {
-    const component = create('namespace');
+  it('diagrams the namespace it is given', () => {
+    show('shop');
 
-    expect(component.showGrid).toBeFalse();
-    expect(component.namespace).toBe('izykube');
-    expect(kube.getTopology).toHaveBeenCalledOnceWith('izykube');
-  });
-
-  it('in cluster scope starts from the namespace grid', () => {
-    const component = create('cluster');
-
-    expect(component.showGrid).toBeTrue();
-    expect(kube.getTopology).not.toHaveBeenCalled();
-  });
-
-  it('opens the diagram of the namespace selected in the grid and goes back to the grid', () => {
-    const component = create('cluster');
-
-    component.open('shop');
-    expect(component.showGrid).toBeFalse();
+    expect(kube.getTopology).toHaveBeenCalledOnceWith('shop');
     expect(component.topology?.namespace).toBe('shop');
+  });
 
-    component.backToNamespaces();
-    expect(component.showGrid).toBeTrue();
-    expect(component.topology).toBeNull();
+  it('goes back to the page the diagram was opened from', () => {
+    const view = TestBed.inject(ViewStateService);
+    view.show('namespaces');
+    view.openDiagram('shop');
+    show('shop');
+
+    expect(component.backLabel).toBe('Namespaces');
+    component.back();
+
+    expect(view.current.view).toBe('namespaces');
   });
 });

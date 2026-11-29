@@ -90,20 +90,15 @@ export interface PodSummary {
   containers: string[];
 }
 
-export type ViewerScope = 'namespace' | 'cluster';
-
 export interface ViewerInfo {
-  /** Namespace IzyKube is deployed in. */
+  /** Namespace IzyKube is deployed in (hidden from the dashboard). */
   namespace: string;
-  scope: ViewerScope;
 }
 
 /** One row of the namespace grid. Counts are null when they could not be read. */
 export interface NamespaceOverview {
   name: string;
   phase: string;
-  /** The namespace IzyKube is deployed in. */
-  home: boolean;
   created: string | null;
   /** Pods that are not completed. */
   pods: number | null;

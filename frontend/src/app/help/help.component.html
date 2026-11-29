@@ -1,0 +1,88 @@
+<!--
+  IzyKube
+  Copyright (c) 2026-present Izylife Solutions s.r.l.
+  Author: Giuseppe Cassata
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License,
+  or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<section class="help">
+  <header class="help__toolbar">
+    <div class="help__title">
+      <span class="help__label">IzyKube</span>
+      <h1>Help</h1>
+    </div>
+  </header>
+
+  <div class="help__body">
+    <article class="help-card">
+      <h2><i class="pi pi-download"></i> Install</h2>
+      <p>IzyKube runs in its own namespace, <code>izykube</code>, and works on the whole cluster through the ClusterRole <code>izykube</code>.
+        The image is <code>gcassata/izykube:latest</code> on Docker Hub.</p>
+      <div class="help-cmd">
+        <pre>kubectl apply -f {{ manifestUrl }}</pre>
+        <button pButton type="button" class="p-button-sm p-button-text" [icon]="copied === 'apply' ? 'pi pi-check' : 'pi pi-copy'"
+                title="Copy" (click)="copy('kubectl apply -f ' + manifestUrl, 'apply')"></button>
+      </div>
+      <p>Wait until the pod is ready:</p>
+      <div class="help-cmd">
+        <pre>kubectl -n izykube rollout status deployment/izykube</pre>
+      </div>
+    </article>
+
+    <article class="help-card">
+      <h2><i class="pi pi-external-link"></i> Open the dashboard</h2>
+      <div class="help-cmd">
+        <pre>kubectl -n izykube port-forward service/izykube 8090:80</pre>
+        <button pButton type="button" class="p-button-sm p-button-text" [icon]="copied === 'pf' ? 'pi pi-check' : 'pi pi-copy'"
+                title="Copy" (click)="copy('kubectl -n izykube port-forward service/izykube 8090:80', 'pf')"></button>
+      </div>
+      <p>Then open <code>http://localhost:8090</code>. From a clone of the repository: <code>make deploy</code> and <code>make dashboard</code>.</p>
+      <p class="help-warn"><i class="pi pi-exclamation-triangle"></i>
+        There is no login yet. Anyone who reaches the dashboard can delete objects and open shells in every namespace:
+        do not expose it with an Ingress or a LoadBalancer, keep using <code>port-forward</code>.</p>
+    </article>
+
+    <article class="help-card">
+      <h2><i class="pi pi-chart-pie"></i> Using it</h2>
+      <ul>
+        <li><strong>Dashboard</strong>: health of all pods and one donut per namespace (ready, not ready, failing). Click a namespace to open its diagram.</li>
+        <li><strong>Namespaces</strong>: the same namespaces as a table.</li>
+        <li><strong>Diagram</strong>: every object of the namespace with its relationships, refreshed every 10 s (3 s while something changes).
+          Click a block for its pods and actions.</li>
+      </ul>
+    </article>
+
+    <article class="help-card">
+      <h2><i class="pi pi-bolt"></i> Block actions and shortcuts</h2>
+      <p>With a block selected (k9s-style keys):</p>
+      <table class="help-keys">
+        <tr *ngFor="let shortcut of shortcuts">
+          <td><kbd>{{ shortcut.keys }}</kbd></td>
+          <td>{{ shortcut.action }}</td>
+        </tr>
+      </table>
+      <p>Scale, restart and delete ask for confirmation.</p>
+    </article>
+
+    <article class="help-card">
+      <h2><i class="pi pi-trash"></i> Uninstall</h2>
+      <div class="help-cmd">
+        <pre>kubectl delete -f {{ manifestUrl }}</pre>
+      </div>
+      <p>This removes the namespace <code>izykube</code>, the ClusterRole and the ClusterRoleBinding. Nothing else is touched.
+        Source and issues: <a [href]="repoUrl" target="_blank" rel="noopener">{{ repoUrl }}</a>.</p>
+    </article>
+  </div>
+</section>

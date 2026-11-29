@@ -21,20 +21,24 @@ import { NgModule } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
 import { HttpClientModule } from '@angular/common/http';
-import { MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { OverlayPanelModule } from 'primeng/overlaypanel';
 import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ToastModule } from 'primeng/toast';
 import { TooltipModule } from 'primeng/tooltip';
-import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
+import { DashboardComponent } from './dashboard/dashboard.component';
 import { DiagramComponent } from './diagram/diagram.component';
+import { HelpComponent } from './help/help.component';
 import { KubeTopologyComponent } from './kube-topology/kube-topology.component';
 import { NamespaceGridComponent } from './namespace-grid/namespace-grid.component';
 import { HeaderComponent } from './layout/header/header.component';
+import { PodShellDialogComponent } from './pod-shell-dialog/pod-shell-dialog.component';
+import { DonutComponent } from './shared/donut/donut.component';
 import { SharedModule } from './shared/shared.module';
 
 @NgModule({
@@ -43,15 +47,19 @@ import { SharedModule } from './shared/shared.module';
     HeaderComponent,
     KubeTopologyComponent,
     NamespaceGridComponent,
-    DiagramComponent
+    DiagramComponent,
+    DashboardComponent,
+    DonutComponent,
+    HelpComponent,
+    PodShellDialogComponent
   ],
   imports: [
     SharedModule,
     BrowserModule,
     BrowserAnimationsModule,
     HttpClientModule,
-    AppRoutingModule,
     ButtonModule,
+    ConfirmDialogModule,
     DialogModule,
     InputTextModule,
     OverlayPanelModule,
@@ -59,7 +67,7 @@ import { SharedModule } from './shared/shared.module';
     ToastModule,
     TooltipModule
   ],
-  providers: [MessageService],
+  providers: [MessageService, ConfirmationService],
   bootstrap: [AppComponent]
 })
 export class AppModule { }

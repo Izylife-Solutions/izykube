@@ -1,0 +1,153 @@
+/*
+ * IzyKube
+ * Copyright (c) 2026-present Izylife Solutions s.r.l.
+ * Author: Giuseppe Cassata
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License,
+ * or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+
+.help {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--izy-content-bg, #111a31);
+  color: var(--izy-ink, #f2f6ff);
+}
+
+.help__toolbar {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.help__title h1 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.help__label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+}
+
+.help__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 1rem;
+  align-content: start;
+}
+
+.help-card {
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--izy-table-border, rgba(255, 255, 255, 0.12));
+  border-radius: 12px;
+  background: var(--izy-surface-highlight, #1a2440);
+  font-size: 0.9rem;
+  line-height: 1.5;
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.6rem;
+    font-size: 1rem;
+    font-weight: 600;
+
+    i {
+      color: var(--izy-primary, #21d9b3);
+    }
+  }
+
+  p,
+  ul {
+    margin: 0 0 0.6rem;
+  }
+
+  ul {
+    padding-left: 1.1rem;
+  }
+
+  code {
+    padding: 0.05rem 0.3rem;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #c9f7ec;
+    font-size: 0.85em;
+  }
+
+  a {
+    color: var(--izy-accent, #66adff);
+  }
+}
+
+.help-cmd {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0 0 0.6rem;
+  padding: 0.35rem 0.4rem 0.35rem 0.8rem;
+  border-radius: 8px;
+  background: #0b1222;
+
+  pre {
+    flex: 1;
+    margin: 0;
+    overflow-x: auto;
+    color: #e2e8f0;
+    font-size: 0.8rem;
+    white-space: pre;
+  }
+}
+
+.help-warn {
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  background: rgba(250, 178, 25, 0.14);
+  color: #ffd970;
+}
+
+.help-keys {
+  width: 100%;
+  margin-bottom: 0.6rem;
+
+  td {
+    padding: 0.25rem 0.5rem 0.25rem 0;
+    vertical-align: top;
+  }
+
+  td:first-child {
+    width: 5.5rem;
+  }
+
+  kbd {
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 0.8rem;
+  }
+}
