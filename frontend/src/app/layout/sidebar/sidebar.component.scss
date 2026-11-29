@@ -1,0 +1,150 @@
+/*
+ * IzyKube
+ * Copyright (c) 2026-present Izylife Solutions s.r.l.
+ * Author: Giuseppe Cassata
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License,
+ * or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 220px;
+  height: 100%;
+  padding: 1rem 0.75rem;
+  box-sizing: border-box;
+  transition: width 0.2s ease;
+
+  &--collapsed {
+    width: 64px;
+
+    .sidebar__text {
+      display: none;
+    }
+
+    .sidebar__item {
+      justify-content: center;
+      padding-inline: 0;
+    }
+  }
+}
+
+.sidebar__item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  text-align: left;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+  background: transparent;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  box-sizing: border-box;
+
+  &:hover {
+    color: var(--izy-ink, #f2f6ff);
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  &--active,
+  &--active:hover {
+    color: var(--izy-primary, #21d9b3);
+    background: rgba(33, 217, 179, 0.12);
+    border-left-color: var(--izy-primary, #21d9b3);
+  }
+
+  &--static {
+    cursor: default;
+  }
+}
+
+.sidebar__icon {
+  font-size: 1.1rem;
+  width: 1.25rem;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.sidebar__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.sidebar__label {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.sidebar__hint {
+  font-size: 0.72rem;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.55));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar__divider {
+  height: 1px;
+  margin: 0.5rem 0.25rem;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sidebar__toggle {
+  margin-top: auto;
+  align-self: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+  cursor: pointer;
+
+  &:hover {
+    color: var(--izy-primary, #21d9b3);
+    border-color: rgba(33, 217, 179, 0.35);
+  }
+}
+
+@media (max-width: 768px) {
+  .sidebar {
+    width: 64px;
+  }
+
+  .sidebar__text {
+    display: none;
+  }
+
+  .sidebar__item {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .sidebar__toggle {
+    display: none;
+  }
+}

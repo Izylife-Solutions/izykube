@@ -19,8 +19,7 @@
 
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { View } from '../../services/view-state.service';
-
-export type MenuView = Exclude<View, 'diagram'>;
+import { MenuView } from '../sidebar/sidebar.component';
 
 @Component({
   selector: 'app-header',
@@ -33,9 +32,4 @@ export class HeaderComponent {
   @Input() connected: boolean | null = null;
   @Output() navigate = new EventEmitter<MenuView>();
 
-  readonly menu: { view: MenuView; label: string; icon: string }[] = [
-    { view: 'dashboard', label: 'Dashboard', icon: 'pi pi-chart-pie' },
-    { view: 'namespaces', label: 'Namespaces', icon: 'pi pi-list' },
-    { view: 'help', label: 'Help', icon: 'pi pi-question-circle' },
-  ];
 }

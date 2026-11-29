@@ -1,0 +1,50 @@
+<!--
+  IzyKube
+  Copyright (c) 2026-present Izylife Solutions s.r.l.
+  Author: Giuseppe Cassata
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License,
+  or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<nav class="sidebar" [class.sidebar--collapsed]="collapsed" aria-label="Main menu">
+  <button *ngFor="let item of menu" type="button" class="sidebar__item"
+          [class.sidebar__item--active]="view === item.view"
+          [attr.aria-current]="view === item.view ? 'page' : null"
+          [title]="item.label + ' – ' + item.hint"
+          (click)="navigate.emit(item.view)">
+    <i class="sidebar__icon" [ngClass]="item.icon"></i>
+    <span class="sidebar__text">
+      <span class="sidebar__label">{{ item.label }}</span>
+      <span class="sidebar__hint">{{ item.hint }}</span>
+    </span>
+  </button>
+
+  <ng-container *ngIf="view === 'diagram' && namespace">
+    <div class="sidebar__divider"></div>
+    <div class="sidebar__item sidebar__item--active sidebar__item--static" aria-current="page"
+         [title]="'Diagram of ' + namespace">
+      <i class="sidebar__icon pi pi-sitemap"></i>
+      <span class="sidebar__text">
+        <span class="sidebar__label">Diagram</span>
+        <span class="sidebar__hint">{{ namespace }}</span>
+      </span>
+    </div>
+  </ng-container>
+
+  <button type="button" class="sidebar__toggle" (click)="toggle()"
+          [title]="collapsed ? 'Expand menu' : 'Collapse menu'"
+          [attr.aria-expanded]="!collapsed">
+    <i class="pi" [ngClass]="collapsed ? 'pi-angle-double-right' : 'pi-angle-double-left'"></i>
+  </button>
+</nav>

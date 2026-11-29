@@ -18,7 +18,7 @@
 -->
 
 <header class="app-header">
-  <div class="app-header__brand">
+  <button type="button" class="app-header__brand" title="Back to the dashboard" (click)="navigate.emit('dashboard')">
     <img
       class="app-header__logo"
       src="assets/images/logo/izylife.png"
@@ -27,16 +27,7 @@
       <span class="app-header__title-main">IzyKube</span>
       <span class="app-header__title-sub">live cluster diagram</span>
     </div>
-  </div>
-
-  <nav class="app-header__nav" aria-label="Main menu">
-    <button *ngFor="let item of menu" type="button" class="app-header__nav-item"
-            [class.app-header__nav-item--active]="view === item.view"
-            [attr.aria-current]="view === item.view ? 'page' : null"
-            (click)="navigate.emit(item.view)">
-      <i [ngClass]="item.icon"></i> {{ item.label }}
-    </button>
-  </nav>
+  </button>
 
   <div class="app-header__actions">
     <span class="app-header__connection" *ngIf="connected !== null"

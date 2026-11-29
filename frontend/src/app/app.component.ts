@@ -19,7 +19,7 @@
 
 import { Component, OnInit } from '@angular/core';
 import { Observable } from 'rxjs';
-import { MenuView } from './layout/header/header.component';
+import { MenuView } from './layout/sidebar/sidebar.component';
 import { KubeExplorerService } from './services/kube-explorer.service';
 import { ViewState, ViewStateService } from './services/view-state.service';
 

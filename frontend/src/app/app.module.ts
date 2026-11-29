@@ -37,6 +37,7 @@ import { HelpComponent } from './help/help.component';
 import { KubeTopologyComponent } from './kube-topology/kube-topology.component';
 import { NamespaceGridComponent } from './namespace-grid/namespace-grid.component';
 import { HeaderComponent } from './layout/header/header.component';
+import { SidebarComponent } from './layout/sidebar/sidebar.component';
 import { PodShellDialogComponent } from './pod-shell-dialog/pod-shell-dialog.component';
 import { DonutComponent } from './shared/donut/donut.component';
 import { SharedModule } from './shared/shared.module';
@@ -45,6 +46,7 @@ import { SharedModule } from './shared/shared.module';
   declarations: [
     AppComponent,
     HeaderComponent,
+    SidebarComponent,
     KubeTopologyComponent,
     NamespaceGridComponent,
     DiagramComponent,
