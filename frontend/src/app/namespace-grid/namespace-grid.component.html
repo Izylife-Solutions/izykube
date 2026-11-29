@@ -1,0 +1,103 @@
+<!--
+  IzyKube
+  Copyright (c) 2026-present Izylife Solutions s.r.l.
+  Author: Giuseppe Cassata
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License,
+  or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+
+<section class="ns-grid">
+  <header class="ns-grid__toolbar">
+    <div class="ns-grid__title">
+      <span class="ns-grid__label">Cluster</span>
+      <h1>Namespaces</h1>
+    </div>
+    <div class="ns-grid__meta">
+      <span class="ns-chip"><i class="pi pi-th-large"></i> {{ namespaces.length }} namespaces</span>
+      <span class="ns-chip" [class.ns-chip--bad]="failingCount" [class.ns-chip--ok]="!failingCount && namespaces.length">
+        <i class="pi" [ngClass]="failingCount ? 'pi-exclamation-triangle' : 'pi-check-circle'"></i>
+        {{ failingCount ? failingCount + ' with failing pods' : 'No failing pods' }}
+      </span>
+      <span class="ns-chip ns-chip--muted" *ngIf="refreshedAt"><i class="pi pi-clock"></i> {{ refreshedAt | date:'mediumTime' }}</span>
+    </div>
+    <div class="ns-grid__controls">
+      <span class="p-input-icon-left">
+        <i class="pi pi-search"></i>
+        <input pInputText type="search" placeholder="Find namespace" [(ngModel)]="filterText" aria-label="Find namespace" />
+      </span>
+      <button pButton type="button" class="p-button-sm" icon="pi pi-refresh" label="Refresh" [loading]="loading" (click)="refresh()"></button>
+    </div>
+  </header>
+
+  <div class="ns-grid__error" *ngIf="loadError"><i class="pi pi-exclamation-circle"></i> {{ loadError }}</div>
+
+  <div class="ns-grid__body">
+    <div class="ns-grid__loading" *ngIf="!namespaces.length && loading">
+      <p-progressSpinner strokeWidth="4" [style]="{ width: '42px', height: '42px' }"></p-progressSpinner>
+      <span>Reading the cluster…</span>
+    </div>
+
+    <table class="ns-table" *ngIf="namespaces.length">
+      <thead>
+        <tr>
+          <th>Namespace</th>
+          <th>Health</th>
+          <th>Pods ready</th>
+          <th class="ns-table__num">Workloads</th>
+          <th class="ns-table__num">Age</th>
+          <th aria-label="Open"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let ns of visibleNamespaces; trackBy: trackByName"
+            tabindex="0" role="button" [attr.aria-label]="'Open the diagram of ' + ns.name"
+            [class.ns-table__row--terminating]="ns.phase !== 'Active'"
+            (click)="select(ns)" (keydown.enter)="select(ns)" (keydown.space)="select(ns); $event.preventDefault()">
+          <td>
+            <span class="ns-table__name">{{ ns.name }}</span>
+            <span class="ns-tag" *ngIf="ns.home" title="IzyKube runs in this namespace">IzyKube</span>
+            <span class="ns-tag ns-tag--warn" *ngIf="ns.phase !== 'Active'">{{ ns.phase }}</span>
+          </td>
+          <td>
+            <span class="ns-health" [ngClass]="'ns-health--' + health(ns)">
+              <i class="pi" [ngClass]="{
+                'pi-exclamation-triangle': health(ns) === 'failing',
+                'pi-sync': health(ns) === 'progress',
+                'pi-check-circle': health(ns) === 'ok',
+                'pi-minus-circle': health(ns) === 'empty',
+                'pi-question-circle': health(ns) === 'unknown'
+              }"></i>
+              {{ healthLabel(ns) }}
+            </span>
+          </td>
+          <td>
+            <div class="ns-ready" *ngIf="ns.pods !== null; else unknownCount">
+              <span class="ns-ready__text">{{ ns.readyPods }}/{{ ns.pods }}</span>
+              <span class="ns-ready__bar" *ngIf="ns.pods">
+                <span class="ns-ready__fill" [class.ns-ready__fill--bad]="health(ns) === 'failing'" [style.width.%]="readyPercent(ns)"></span>
+              </span>
+            </div>
+          </td>
+          <td class="ns-table__num">{{ ns.workloads ?? '–' }}</td>
+          <td class="ns-table__num">{{ age(ns) }}</td>
+          <td class="ns-table__open"><i class="pi pi-sitemap"></i> Diagram <i class="pi pi-angle-right"></i></td>
+        </tr>
+        <tr *ngIf="!visibleNamespaces.length">
+          <td colspan="6" class="ns-table__empty">No namespace matches "{{ filterText }}".</td>
+        </tr>
+      </tbody>
+    </table>
+    <ng-template #unknownCount>–</ng-template>
+  </div>
+</section>

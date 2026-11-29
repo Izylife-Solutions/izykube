@@ -74,6 +74,31 @@ const LINK_VERBS: Record<TopologyLinkType, string> = {
   Owns: 'creates'
 };
 
+type TextMode = 'yaml' | 'describe';
+
+export interface LogViewer {
+  visible: boolean;
+  title: string;
+  pods: PodSummary[];
+  pod: string | null;
+  container: string | null;
+  previous: boolean;
+  tailLines: number;
+  text: string;
+  loading: boolean;
+  error: string | null;
+  copied: boolean;
+}
+
+/** Message of a failed text request (the error body is text, possibly JSON). */
+function textError(error: any, fallback: string): string {
+  try {
+    return JSON.parse(error?.error)?.message || fallback;
+  } catch {
+    return typeof error?.error === 'string' && error.error.length < 300 ? error.error : fallback;
+  }
+}
+
 /** Kinds the server can return a manifest for. */
 const MANIFEST_KINDS = new Set([
   'pod', 'deployment', 'statefulset', 'daemonset', 'job', 'cronjob', 'service', 'configmap', 'secret', 'pvc',
@@ -130,6 +155,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
   @ViewChild('diagramSurface', { static: true }) diagramSurface!: ElementRef<HTMLDivElement>;
   @ViewChild('nodeOverlay') nodeOverlay?: OverlayPanel;
   @ViewChild('minimapSvg') minimapSvg?: ElementRef<SVGElement>;
+  @ViewChild('logsText') logsText?: ElementRef<HTMLPreElement>;
 
   nodes: DiagramNode[] = [];
   links: DiagramLinkView[] = [];
@@ -151,8 +177,16 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
   /** Badges drawn right now, for the legend. */
   legendBadges: { label: string; title: string }[] = [];
 
-  manifest: { visible: boolean; title: string; yaml: string; loading: boolean; error: string | null; copied: boolean } =
-    { visible: false, title: '', yaml: '', loading: false, error: null, copied: false };
+  /** Read-only text of a block: its YAML manifest or its describe output. */
+  manifest: { visible: boolean; mode: TextMode; title: string; yaml: string; loading: boolean; error: string | null; copied: boolean } =
+    { visible: false, mode: 'yaml', title: '', yaml: '', loading: false, error: null, copied: false };
+
+  /** Log viewer: one container of one of the pods behind the selected block. */
+  logs: LogViewer = {
+    visible: false, title: '', pods: [], pod: null, container: null, previous: false, tailLines: 500,
+    text: '', loading: false, error: null, copied: false
+  };
+  readonly logLineOptions = [100, 500, 1000, 5000];
 
   overlayPods: PodSummary[] = [];
   overlayPodsLoading = false;
@@ -170,6 +204,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
   private suppressClick = false;
   private podsSubscription?: Subscription;
   private manifestSubscription?: Subscription;
+  private logsSubscription?: Subscription;
   private readonly listeners: Array<() => void> = [];
   private fitPending = false;
   /** True until the user pans, zooms or drags: the view keeps fitting the diagram when the canvas resizes. */
@@ -224,6 +259,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     this.listeners.forEach(remove => remove());
     this.podsSubscription?.unsubscribe();
     this.manifestSubscription?.unsubscribe();
+    this.logsSubscription?.unsubscribe();
   }
 
   // ------------------------------------------------------------------ model
@@ -505,29 +541,113 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
   }
 
   showManifest(node: TopologyNode): void {
+    this.showText(node, 'yaml');
+  }
+
+  showDescribe(node: TopologyNode): void {
+    this.showText(node, 'describe');
+  }
+
+  private showText(node: TopologyNode, mode: TextMode): void {
     const target = this.manifestTarget(node);
-    if (!target) {
+    const namespace = this.namespace;
+    if (!target || !namespace) {
       return;
     }
     this.nodeOverlay?.hide();
     this.manifestSubscription?.unsubscribe();
-    this.manifest = { visible: true, title: `${KIND_LABELS[target.kind] ?? target.kind} ${target.name}`, yaml: '', loading: true, error: null, copied: false };
-    this.manifestSubscription = this.kubeExplorerService.getManifest(target.kind, target.name).pipe(
+    const title = `${KIND_LABELS[target.kind] ?? target.kind} ${target.name} · ${mode === 'yaml' ? 'YAML' : 'Describe'}`;
+    this.manifest = { visible: true, mode, title, yaml: '', loading: true, error: null, copied: false };
+    const request = mode === 'yaml'
+      ? this.kubeExplorerService.getManifest(namespace, target.kind, target.name)
+      : this.kubeExplorerService.describe(namespace, target.kind, target.name);
+    this.manifestSubscription = request.pipe(
       finalize(() => {
         this.manifest = { ...this.manifest, loading: false };
         this.cdr.markForCheck();
       })
     ).subscribe({
       next: yaml => this.manifest = { ...this.manifest, yaml },
-      error: error => {
-        let message = 'Unable to load the manifest.';
-        try {
-          message = JSON.parse(error?.error)?.message || message;
-        } catch {
-          // body is not JSON
-        }
-        this.manifest = { ...this.manifest, error: message };
-      }
+      error: error => this.manifest = { ...this.manifest, error: textError(error, mode === 'yaml' ? 'Unable to load the manifest.' : 'Unable to describe the object.') }
+    });
+  }
+
+  /** Opens the logs of a pod behind the block (the given one, else the first); a container block preselects its container. */
+  showLogs(node: TopologyNode, pod?: PodSummary): void {
+    const pods = this.overlayPods;
+    const chosen = pod ?? pods.find(p => p.status === 'Running') ?? pods[0];
+    if (!chosen) {
+      return;
+    }
+    this.nodeOverlay?.hide();
+    const preferred = node.kind === 'container' ? node.name : null;
+    this.logs = {
+      ...this.logs,
+      visible: true,
+      title: `Logs · ${KIND_LABELS[node.kind] ?? node.kind} ${node.name}`,
+      pods: [...pods],
+      pod: chosen.name,
+      container: preferred && chosen.containers?.includes(preferred) ? preferred : chosen.containers?.[0] ?? null,
+      previous: false,
+      text: '',
+      error: null,
+      copied: false
+    };
+    this.reloadLogs();
+  }
+
+  get logContainers(): string[] {
+    return this.logs.pods.find(pod => pod.name === this.logs.pod)?.containers ?? [];
+  }
+
+  onLogsPodChange(pod: string): void {
+    const containers = this.logs.pods.find(p => p.name === pod)?.containers ?? [];
+    const container = this.logs.container && containers.includes(this.logs.container) ? this.logs.container : containers[0] ?? null;
+    this.logs = { ...this.logs, pod, container };
+    this.reloadLogs();
+  }
+
+  onLogsOptionChange(change: Partial<LogViewer>): void {
+    this.logs = { ...this.logs, ...change };
+    this.reloadLogs();
+  }
+
+  reloadLogs(): void {
+    const namespace = this.namespace;
+    const pod = this.logs.pod;
+    if (!namespace || !pod) {
+      return;
+    }
+    this.logsSubscription?.unsubscribe();
+    this.logs = { ...this.logs, loading: true, error: null, copied: false };
+    this.logsSubscription = this.kubeExplorerService.getLogs(namespace, pod, {
+      container: this.logs.container ?? undefined,
+      previous: this.logs.previous,
+      tailLines: this.logs.tailLines
+    }).pipe(
+      finalize(() => {
+        this.logs = { ...this.logs, loading: false };
+        this.cdr.markForCheck();
+      })
+    ).subscribe({
+      next: text => {
+        this.logs = { ...this.logs, text };
+        // show the most recent lines
+        setTimeout(() => {
+          const element = this.logsText?.nativeElement;
+          if (element) {
+            element.scrollTop = element.scrollHeight;
+          }
+        });
+      },
+      error: error => this.logs = { ...this.logs, text: '', error: textError(error, 'Unable to read the logs.') }
+    });
+  }
+
+  copyLogs(): void {
+    navigator.clipboard?.writeText(this.logs.text).then(() => {
+      this.logs = { ...this.logs, copied: true };
+      this.cdr.markForCheck();
     });
   }
 
@@ -557,7 +677,7 @@ export class DiagramComponent implements OnChanges, AfterViewInit, OnDestroy {
     }
     const target = node.kind === 'container' && node.owner ? parseNodeId(node.owner) : parseNodeId(node.id);
     this.overlayPodsLoading = true;
-    this.podsSubscription = this.kubeExplorerService.getWorkloadPods(target.kind, target.name).pipe(
+    this.podsSubscription = this.kubeExplorerService.getWorkloadPods(this.namespace, target.kind, target.name).pipe(
       finalize(() => {
         this.overlayPodsLoading = false;
         this.cdr.markForCheck();

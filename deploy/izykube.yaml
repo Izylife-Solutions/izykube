@@ -1,9 +1,12 @@
 # IzyKube: live, read-only diagram of the namespace it is deployed in.
-# Applied by `make deploy NS=<namespace>`, which replaces __NAMESPACE__.
+# Applied by `make deploy NS=<namespace>`, which replaces __NAMESPACE__, __IMAGE__ and __SCOPE__.
+# With SCOPE=cluster, izykube-cluster.yaml is applied as well and the dashboard can show every
+# namespace of the cluster.
 #
 # - Role + RoleBinding (namespace-scoped, no cluster permissions): get/list/watch on what the
 #   diagram draws. Secrets are read too: their values are scanned for references to other
 #   Services (e.g. DATABASE_URL) to draw "Use" links; they are never sent to the browser.
+#   pods/log, events and endpoints are read for the Logs and Describe views of a block.
 # - ClusterIP Service only: the UI has no login, so it is not exposed outside the cluster.
 #   Open it with `make dashboard NS=<namespace>` (kubectl port-forward).
 
@@ -26,6 +29,9 @@ rules:
   - apiGroups: [""]
     resources: [pods, services, configmaps, secrets, persistentvolumeclaims, serviceaccounts]
     verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods/log, events, endpoints]
+    verbs: [get, list]
   - apiGroups: [apps]
     resources: [deployments, statefulsets, daemonsets, replicasets]
     verbs: [get, list, watch]
@@ -92,6 +98,8 @@ spec:
           env:
             - name: JAVA_TOOL_OPTIONS
               value: "-XX:MaxRAMPercentage=75"
+            - name: IZYKUBE_SCOPE
+              value: "__SCOPE__"
           readinessProbe:
             httpGet:
               path: /api/kube/info

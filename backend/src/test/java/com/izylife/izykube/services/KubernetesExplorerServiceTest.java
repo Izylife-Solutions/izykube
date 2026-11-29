@@ -30,6 +30,10 @@ import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.dsl.MixedOperation;
 import io.fabric8.kubernetes.client.dsl.NonNamespaceOperation;
 import io.fabric8.kubernetes.client.dsl.Resource;
+import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.api.model.PodBuilder;
+import io.fabric8.kubernetes.api.model.PodList;
+import io.fabric8.kubernetes.client.dsl.PodResource;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
@@ -83,5 +87,27 @@ class KubernetesExplorerServiceTest {
                 .isInstanceOf(KubernetesExplorerService.ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.getManifest("container", "shop", "app"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void readsTheLogOfTheFirstContainerByDefaultAndRejectsUnknownContainers() {
+        MixedOperation<Pod, PodList, PodResource> pods = mock(MixedOperation.class);
+        NonNamespaceOperation<Pod, PodList, PodResource> inShop = mock(NonNamespaceOperation.class);
+        PodResource pod = mock(PodResource.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        when(client.pods()).thenReturn(pods);
+        when(pods.inNamespace("shop")).thenReturn(inShop);
+        when(inShop.withName("web-1")).thenReturn(pod);
+        when(pod.get()).thenReturn(new PodBuilder()
+                .withNewMetadata().withName("web-1").endMetadata()
+                .withNewSpec().addNewContainer().withName("web").endContainer()
+                .addNewInitContainer().withName("migrate").endInitContainer().endSpec().build());
+        when(pod.inContainer("web").tailingLines(500).getLog()).thenReturn("started\n");
+        when(pod.inContainer("migrate").terminated().tailingLines(5000).getLog()).thenReturn("done\n");
+        KubernetesExplorerService logs = service;
+
+        assertThat(logs.getPodLogs("shop", "web-1", null, false, null)).isEqualTo("started\n");
+        assertThat(logs.getPodLogs("shop", "web-1", "migrate", true, 1_000_000)).isEqualTo("done\n");
+        assertThatThrownBy(() -> logs.getPodLogs("shop", "web-1", "other", false, null))
+                .isInstanceOf(KubernetesExplorerService.ResourceNotFoundException.class);
     }
 }

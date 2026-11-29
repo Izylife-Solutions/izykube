@@ -746,3 +746,51 @@ svg line.diagram-link {
   font-size: 0.75rem;
   color: #64748b;
 }
+
+// Log viewer
+.logs-dialog__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.6rem;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.75rem;
+    color: #6c757d;
+  }
+
+  select {
+    min-width: 9rem;
+    max-width: 22rem;
+    padding: 0.3rem 0.4rem;
+    font: inherit;
+    font-size: 0.85rem;
+    color: #212529;
+    border: 1px solid #ced4da;
+    border-radius: 6px;
+    background: #fff;
+  }
+}
+
+.logs-dialog__controls .logs-dialog__check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: #212529;
+  padding-bottom: 0.35rem;
+}
+
+.logs-dialog__text {
+  min-height: 12rem;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.logs-dialog__text--loading {
+  opacity: 0.6;
+}

@@ -17,12 +17,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { PodSummary, Topology, ViewerInfo } from '../model/topology';
+import { LogOptions, NamespaceOverview, PodSummary, Topology, ViewerInfo } from '../model/topology';
 
-/** Read-only API of the namespace IzyKube is deployed in. */
+/** Read-only API of the namespaces IzyKube may diagram. */
 @Injectable({ providedIn: 'root' })
 export class KubeExplorerService {
 
@@ -30,25 +30,58 @@ export class KubeExplorerService {
 
   constructor(private http: HttpClient) {}
 
+  /** Namespace IzyKube is deployed in and its scope (namespace or cluster). */
   getInfo(): Observable<ViewerInfo> {
     return this.http.get<ViewerInfo>(`${this.baseUrl}/info`);
   }
 
-  getTopology(): Observable<Topology> {
-    return this.http.get<Topology>(`${this.baseUrl}/topology`);
+  /** Namespaces that can be diagrammed, with pod and workload counts (only the home namespace in namespace scope). */
+  getNamespaces(): Observable<NamespaceOverview[]> {
+    return this.http.get<NamespaceOverview[]>(`${this.baseUrl}/namespaces`);
+  }
+
+  getTopology(namespace: string): Observable<Topology> {
+    return this.http.get<Topology>(`${this.namespaceUrl(namespace)}/topology`);
   }
 
   /** Read-only YAML of an object (Secret values are redacted by the server). */
-  getManifest(kind: string, name: string): Observable<string> {
+  getManifest(namespace: string, kind: string, name: string): Observable<string> {
     return this.http.get(
-      `${this.baseUrl}/manifests/${encodeURIComponent(kind)}/${encodeURIComponent(name)}`,
+      `${this.namespaceUrl(namespace)}/manifests/${encodeURIComponent(kind)}/${encodeURIComponent(name)}`,
       { responseType: 'text' }
     );
   }
 
-  getWorkloadPods(kind: string, name: string): Observable<PodSummary[]> {
-    return this.http.get<PodSummary[]>(
-      `${this.baseUrl}/workloads/${encodeURIComponent(kind)}/${encodeURIComponent(name)}/pods`
+  /** Text description of an object (like kubectl describe), with its recent events. */
+  describe(namespace: string, kind: string, name: string): Observable<string> {
+    return this.http.get(
+      `${this.namespaceUrl(namespace)}/describe/${encodeURIComponent(kind)}/${encodeURIComponent(name)}`,
+      { responseType: 'text' }
     );
+  }
+
+  /** Last lines of a container log. */
+  getLogs(namespace: string, pod: string, options: LogOptions = {}): Observable<string> {
+    let params = new HttpParams();
+    if (options.container) {
+      params = params.set('container', options.container);
+    }
+    if (options.previous) {
+      params = params.set('previous', 'true');
+    }
+    if (options.tailLines) {
+      params = params.set('tailLines', String(options.tailLines));
+    }
+    return this.http.get(`${this.namespaceUrl(namespace)}/pods/${encodeURIComponent(pod)}/logs`, { params, responseType: 'text' });
+  }
+
+  getWorkloadPods(namespace: string, kind: string, name: string): Observable<PodSummary[]> {
+    return this.http.get<PodSummary[]>(
+      `${this.namespaceUrl(namespace)}/workloads/${encodeURIComponent(kind)}/${encodeURIComponent(name)}/pods`
+    );
+  }
+
+  private namespaceUrl(namespace: string): string {
+    return `${this.baseUrl}/namespaces/${encodeURIComponent(namespace)}`;
   }
 }

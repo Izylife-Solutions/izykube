@@ -33,6 +33,7 @@ import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
 import { DiagramComponent } from './diagram/diagram.component';
 import { KubeTopologyComponent } from './kube-topology/kube-topology.component';
+import { NamespaceGridComponent } from './namespace-grid/namespace-grid.component';
 import { HeaderComponent } from './layout/header/header.component';
 import { SharedModule } from './shared/shared.module';
 
@@ -41,6 +42,7 @@ import { SharedModule } from './shared/shared.module';
     AppComponent,
     HeaderComponent,
     KubeTopologyComponent,
+    NamespaceGridComponent,
     DiagramComponent
   ],
   imports: [

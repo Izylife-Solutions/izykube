@@ -17,8 +17,12 @@
   along with this program. If not, see <https://www.gnu.org/licenses/>.
 -->
 
-<section class="topology-page">
+<app-namespace-grid *ngIf="showGrid" (open)="open($event)"></app-namespace-grid>
+
+<section class="topology-page" *ngIf="!showGrid">
   <header class="topology-toolbar">
+    <button *ngIf="scope === 'cluster'" pButton type="button" class="p-button-sm p-button-text topology-back"
+            icon="pi pi-arrow-left" label="Namespaces" title="Back to the namespace grid" (click)="backToNamespaces()"></button>
     <div class="topology-toolbar__title">
       <span class="topology-toolbar__label">Namespace</span>
       <h1>{{ namespace || '…' }}</h1>
@@ -67,7 +71,7 @@
   <div class="topology-canvas">
     <div class="topology-loading" *ngIf="!topology && !loadError">
       <p-progressSpinner strokeWidth="4" [style]="{ width: '42px', height: '42px' }"></p-progressSpinner>
-      <span>Reading namespace from the cluster…</span>
+      <span>Reading {{ namespace || 'the namespace' }} from the cluster…</span>
     </div>
     <app-diagram
       [topology]="topology"

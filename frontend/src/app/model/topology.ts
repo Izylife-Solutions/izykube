@@ -86,10 +86,39 @@ export interface PodSummary {
   restarts: number;
   node: string;
   age: string;
+  /** Containers whose logs can be read: main containers first, then init containers. */
+  containers: string[];
 }
 
+export type ViewerScope = 'namespace' | 'cluster';
+
 export interface ViewerInfo {
+  /** Namespace IzyKube is deployed in. */
   namespace: string;
+  scope: ViewerScope;
+}
+
+/** One row of the namespace grid. Counts are null when they could not be read. */
+export interface NamespaceOverview {
+  name: string;
+  phase: string;
+  /** The namespace IzyKube is deployed in. */
+  home: boolean;
+  created: string | null;
+  /** Pods that are not completed. */
+  pods: number | null;
+  readyPods: number | null;
+  /** Pods in a failure state (CrashLoopBackOff, ImagePullBackOff, Failed…). */
+  failingPods: number | null;
+  /** Deployments, StatefulSets, DaemonSets and CronJobs. */
+  workloads: number | null;
+}
+
+export interface LogOptions {
+  container?: string;
+  /** Log of the previous instance (before the last restart). */
+  previous?: boolean;
+  tailLines?: number;
 }
 
 /** Kind used by the API for the object behind a node (containers resolve to their owner). */

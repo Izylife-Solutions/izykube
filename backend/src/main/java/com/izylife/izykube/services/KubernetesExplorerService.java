@@ -86,6 +86,25 @@ public class KubernetesExplorerService {
      * Secret values are replaced by {@value #REDACTED}: the browser never receives them.
      */
     public String getManifest(String kind, String namespace, String name) {
+        HasMetadata resource = fetch(kind, namespace, name);
+        if (resource instanceof Secret secret) {
+            redact(secret);
+        }
+        if (resource.getMetadata() != null) {
+            resource.getMetadata().setManagedFields(null);
+            if (resource.getMetadata().getAnnotations() != null) {
+                // kubectl apply keeps the whole applied object here, Secret values included
+                resource.getMetadata().getAnnotations().remove("kubectl.kubernetes.io/last-applied-configuration");
+            }
+        }
+        return Serialization.asYaml(resource);
+    }
+
+    /**
+     * Reads one object of a supported kind. Secrets are returned as stored: callers that send them
+     * to the browser must redact them first.
+     */
+    public HasMetadata fetch(String kind, String namespace, String name) {
         if (!StringUtils.hasText(kind) || !StringUtils.hasText(name)) {
             throw new IllegalArgumentException("Kind and name are required.");
         }
@@ -98,7 +117,7 @@ public class KubernetesExplorerService {
             case "cronjob" -> kubernetesClient.batch().v1().cronjobs().inNamespace(namespace).withName(name).get();
             case "service" -> kubernetesClient.services().inNamespace(namespace).withName(name).get();
             case "configmap" -> kubernetesClient.configMaps().inNamespace(namespace).withName(name).get();
-            case "secret" -> redact(kubernetesClient.secrets().inNamespace(namespace).withName(name).get());
+            case "secret" -> kubernetesClient.secrets().inNamespace(namespace).withName(name).get();
             case "pvc" -> kubernetesClient.persistentVolumeClaims().inNamespace(namespace).withName(name).get();
             case "serviceaccount" -> kubernetesClient.serviceAccounts().inNamespace(namespace).withName(name).get();
             case "role" -> kubernetesClient.rbac().roles().inNamespace(namespace).withName(name).get();
@@ -107,19 +126,50 @@ public class KubernetesExplorerService {
             case "networkpolicy" -> kubernetesClient.network().v1().networkPolicies().inNamespace(namespace).withName(name).get();
             case "hpa" -> kubernetesClient.autoscaling().v2().horizontalPodAutoscalers().inNamespace(namespace).withName(name).get();
             case "pdb" -> kubernetesClient.policy().v1().podDisruptionBudget().inNamespace(namespace).withName(name).get();
-            default -> throw new IllegalArgumentException("No manifest is available for kind " + kind);
+            default -> throw new IllegalArgumentException("Unsupported kind " + kind);
         };
         if (resource == null) {
             throw new ResourceNotFoundException(kind + " " + name + " not found in namespace " + namespace);
         }
-        if (resource.getMetadata() != null) {
-            resource.getMetadata().setManagedFields(null);
-            if (resource.getMetadata().getAnnotations() != null) {
-                // kubectl apply keeps the whole applied object here, Secret values included
-                resource.getMetadata().getAnnotations().remove("kubectl.kubernetes.io/last-applied-configuration");
-            }
+        return resource;
+    }
+
+    static final int DEFAULT_TAIL_LINES = 500;
+    static final int MAX_TAIL_LINES = 5000;
+
+    /**
+     * Last lines of a container's log ({@code kubectl logs --tail}). {@code previous} reads the
+     * log of the previous, terminated instance (after a restart or a crash).
+     */
+    public String getPodLogs(String namespace, String podName, String container, boolean previous, Integer tailLines) {
+        if (!StringUtils.hasText(podName)) {
+            throw new IllegalArgumentException("Pod name is required.");
         }
-        return Serialization.asYaml(resource);
+        Pod pod = kubernetesClient.pods().inNamespace(namespace).withName(podName).get();
+        if (pod == null) {
+            throw new ResourceNotFoundException("Pod " + podName + " not found in namespace " + namespace);
+        }
+        List<String> containers = containerNames(pod);
+        String target = StringUtils.hasText(container) ? container.trim() : containers.stream().findFirst().orElse(null);
+        if (target == null || !containers.contains(target)) {
+            throw new ResourceNotFoundException("Container " + container + " not found in pod " + podName);
+        }
+        int lines = tailLines == null ? DEFAULT_TAIL_LINES : Math.max(1, Math.min(tailLines, MAX_TAIL_LINES));
+        var resource = kubernetesClient.pods().inNamespace(namespace).withName(podName).inContainer(target);
+        String log = previous
+                ? resource.terminated().tailingLines(lines).getLog()
+                : resource.tailingLines(lines).getLog();
+        return log == null ? "" : log;
+    }
+
+    static List<String> containerNames(Pod pod) {
+        if (pod.getSpec() == null) {
+            return List.of();
+        }
+        List<String> names = new java.util.ArrayList<>();
+        Optional.ofNullable(pod.getSpec().getContainers()).orElse(List.of()).forEach(c -> names.add(c.getName()));
+        Optional.ofNullable(pod.getSpec().getInitContainers()).orElse(List.of()).forEach(c -> names.add(c.getName()));
+        return names;
     }
 
     static final String REDACTED = "<redacted>";
@@ -163,7 +213,8 @@ public class KubernetesExplorerService {
         String ready = readyCount + "/" + containerStatuses.size();
         String node = Optional.ofNullable(pod.getSpec()).map(spec -> spec.getNodeName()).orElse("");
         String age = formatAge(Optional.ofNullable(pod.getMetadata()).map(meta -> meta.getCreationTimestamp()).orElse(null));
-        return new PodSummaryDTO(name, namespace, status, ready, PodHealth.restarts(pod), node == null ? "" : node, age);
+        return new PodSummaryDTO(name, namespace, status, ready, PodHealth.restarts(pod), node == null ? "" : node, age,
+                containerNames(pod));
     }
 
     private static Optional<OwnerReference> controller(HasMetadata resource) {

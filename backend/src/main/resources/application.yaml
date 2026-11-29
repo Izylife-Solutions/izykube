@@ -39,5 +39,7 @@ app:
       - http://0.0.0.0:*
       - http://[::1]:*
   viewer:
-    # Namespace to diagram. Empty = the namespace this pod runs in (in-cluster ServiceAccount).
+    # Home namespace (the one diagrammed in namespace scope). Empty = the namespace this pod runs in.
     namespace: ${IZYKUBE_NAMESPACE:}
+    # namespace: diagram only that namespace. cluster: any namespace of the cluster (needs the ClusterRole).
+    scope: ${IZYKUBE_SCOPE:namespace}

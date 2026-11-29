@@ -26,6 +26,8 @@ public record PodSummaryDTO(
         String ready,
         int restarts,
         String node,
-        String age
+        String age,
+        /** Containers whose logs can be read: main containers first, then init containers. */
+        java.util.List<String> containers
 ) {
 }

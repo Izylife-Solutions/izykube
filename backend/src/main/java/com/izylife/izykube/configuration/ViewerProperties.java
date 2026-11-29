@@ -17,7 +17,6 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 package com.izylife.izykube.configuration;
 
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -25,23 +24,54 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.Locale;
+
 /**
- * The one namespace this IzyKube instance diagrams: the namespace it is deployed in.
- * {@code IZYKUBE_NAMESPACE} overrides it (useful when running outside the cluster);
- * otherwise the in-cluster ServiceAccount namespace is used.
+ * Where IzyKube runs and what it may diagram.
+ * <p>
+ * {@code namespace} is the home namespace: the one IzyKube is deployed in ({@code IZYKUBE_NAMESPACE}
+ * overrides it, useful when running outside the cluster; otherwise the in-cluster ServiceAccount
+ * namespace is used). {@code scope} ({@code IZYKUBE_SCOPE}) is {@code namespace} (default: only the
+ * home namespace, with a namespace-scoped Role) or {@code cluster} (every namespace of the cluster,
+ * with a ClusterRole).
  */
 @Component
 public class ViewerProperties {
 
-    private final String namespace;
+    public enum Scope { NAMESPACE, CLUSTER }
 
-    public ViewerProperties(@Value("${app.viewer.namespace:}") String configured, KubernetesClient client) {
+    private final String namespace;
+    private final Scope scope;
+
+    public ViewerProperties(@Value("${app.viewer.namespace:}") String configured,
+                            @Value("${app.viewer.scope:namespace}") String scope,
+                            KubernetesClient client) {
         this.namespace = StringUtils.hasText(configured) ? configured.trim()
                 : StringUtils.hasText(client.getNamespace()) ? client.getNamespace()
                 : "default";
+        this.scope = parseScope(scope);
+    }
+
+    static Scope parseScope(String value) {
+        if (!StringUtils.hasText(value)) {
+            return Scope.NAMESPACE;
+        }
+        try {
+            return Scope.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalStateException("app.viewer.scope must be 'namespace' or 'cluster', not '" + value + "'");
+        }
     }
 
     public String getNamespace() {
         return namespace;
+    }
+
+    public Scope getScope() {
+        return scope;
+    }
+
+    public boolean isClusterScope() {
+        return scope == Scope.CLUSTER;
     }
 }

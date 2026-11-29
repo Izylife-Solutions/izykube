@@ -1,0 +1,248 @@
+/*
+ * IzyKube
+ * Copyright (c) 2026-present Izylife Solutions s.r.l.
+ * Author: Giuseppe Cassata
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published
+ * by the Free Software Foundation, either version 3 of the License,
+ * or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+:host {
+  display: block;
+  height: 100%;
+  min-height: 0;
+}
+
+.ns-grid {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--izy-content-bg, #111a31);
+  color: var(--izy-ink, #f2f6ff);
+}
+
+.ns-grid__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ns-grid__title {
+  display: flex;
+  flex-direction: column;
+
+  h1 {
+    margin: 0;
+    font-size: 1.2rem;
+    font-weight: 600;
+  }
+}
+
+.ns-grid__label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+}
+
+.ns-grid__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ns-grid__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.ns-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.08);
+
+  &--ok {
+    background: rgba(33, 217, 179, 0.16);
+    color: #7ff0d6;
+  }
+
+  &--bad {
+    background: rgba(255, 99, 99, 0.18);
+    color: #ffb3b3;
+  }
+
+  &--muted {
+    color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+  }
+}
+
+.ns-grid__error {
+  margin: 0.75rem 1rem 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: rgba(255, 99, 99, 0.15);
+  color: #ffb3b3;
+}
+
+.ns-grid__body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem;
+}
+
+.ns-grid__loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 4rem 0;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+}
+
+.ns-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9rem;
+  border: 1px solid var(--izy-table-border, rgba(255, 255, 255, 0.12));
+  border-radius: 10px;
+  overflow: hidden;
+
+  th {
+    position: sticky;
+    top: 0;
+    padding: 0.6rem 0.9rem;
+    text-align: left;
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+    background: var(--izy-surface-highlight, #1a2440);
+  }
+
+  td {
+    padding: 0.65rem 0.9rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    vertical-align: middle;
+  }
+
+  tbody tr {
+    cursor: pointer;
+    transition: background 0.12s ease;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--izy-table-glow, rgba(33, 217, 179, 0.1));
+      outline: none;
+
+      .ns-table__open {
+        color: var(--izy-primary, #21d9b3);
+      }
+    }
+  }
+}
+
+.ns-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-table__name {
+  font-weight: 600;
+}
+
+.ns-table__row--terminating {
+  opacity: 0.6;
+}
+
+.ns-table__open {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+  font-size: 0.82rem;
+}
+
+.ns-table__empty {
+  text-align: center;
+  color: var(--izy-text-muted, rgba(242, 246, 255, 0.72));
+  cursor: default;
+}
+
+.ns-tag {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  background: rgba(102, 173, 255, 0.18);
+  color: #a9d0ff;
+
+  &--warn {
+    background: rgba(255, 193, 7, 0.18);
+    color: #ffd970;
+  }
+}
+
+.ns-health {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.84rem;
+
+  &--failing { color: #ff9b9b; }
+  &--progress { color: #ffd970; }
+  &--ok { color: #7ff0d6; }
+  &--empty,
+  &--unknown { color: var(--izy-text-muted, rgba(242, 246, 255, 0.72)); }
+}
+
+.ns-ready {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.ns-ready__text {
+  min-width: 3.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-ready__bar {
+  width: 7rem;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.ns-ready__fill {
+  display: block;
+  height: 100%;
+  background: var(--izy-primary, #21d9b3);
+
+  &--bad {
+    background: #ff6b6b;
+  }
+}

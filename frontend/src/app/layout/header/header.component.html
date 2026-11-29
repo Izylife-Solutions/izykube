@@ -29,10 +29,16 @@
     </div>
   </div>
 
-  <div class="app-header__context" [attr.title]="namespace ? namespaceLabel + ' ' + namespace : null">
+  <div class="app-header__context" [attr.title]="contextTitle">
     <ng-container *ngIf="namespace">
-      <span class="app-header__context-label">{{ namespaceLabel }}</span>
-      <span class="app-header__context-value">{{ namespace }}</span>
+      <ng-container *ngIf="scope === 'cluster'; else namespaceScope">
+        <span class="app-header__context-label">{{ clusterLabel }}</span>
+        <span class="app-header__context-value">{{ allNamespaces }}</span>
+      </ng-container>
+      <ng-template #namespaceScope>
+        <span class="app-header__context-label">{{ namespaceLabel }}</span>
+        <span class="app-header__context-value">{{ namespace }}</span>
+      </ng-template>
     </ng-container>
   </div>
 
@@ -43,7 +49,7 @@
       <i class="pi pi-circle-fill"></i>
       {{ connected ? 'Cluster connected' : 'Cluster unreachable' }}
     </span>
-    <span class="app-header__connection app-header__connection--muted" title="IzyKube only reads the namespace: it never changes anything">
+    <span class="app-header__connection app-header__connection--muted" title="IzyKube only reads the cluster: it never changes anything">
       <i class="pi pi-eye"></i> read-only
     </span>
   </div>

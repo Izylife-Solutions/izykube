@@ -39,35 +39,68 @@ describe('KubeExplorerService', () => {
     httpMock.verify();
   });
 
-  it('reads the namespace it is deployed in', () => {
-    service.getInfo().subscribe(info => expect(info.namespace).toBe('shop'));
+  it('reads the namespace it is deployed in and its scope', () => {
+    service.getInfo().subscribe(info => {
+      expect(info.namespace).toBe('izykube');
+      expect(info.scope).toBe('cluster');
+    });
 
     const req = httpMock.expectOne('/api/kube/info');
     expect(req.request.method).toBe('GET');
-    req.flush({ namespace: 'shop' });
+    req.flush({ namespace: 'izykube', scope: 'cluster' });
   });
 
-  it('loads the topology', () => {
-    service.getTopology().subscribe();
+  it('lists the namespaces that can be diagrammed', () => {
+    service.getNamespaces().subscribe(namespaces => expect(namespaces.map(ns => ns.name)).toEqual(['izykube', 'shop']));
 
-    const req = httpMock.expectOne('/api/kube/topology');
+    const req = httpMock.expectOne('/api/kube/namespaces');
+    expect(req.request.method).toBe('GET');
+    req.flush([
+      { name: 'izykube', phase: 'Active', home: true, created: null, pods: 1, readyPods: 1, failingPods: 0, workloads: 1 },
+      { name: 'shop', phase: 'Active', home: false, created: null, pods: 3, readyPods: 2, failingPods: 1, workloads: 2 },
+    ]);
+  });
+
+  it('describes an object as text', () => {
+    service.describe('shop', 'deployment', 'web').subscribe(text => expect(text).toContain('Events:'));
+
+    const req = httpMock.expectOne('/api/kube/namespaces/shop/describe/deployment/web');
+    expect(req.request.responseType).toBe('text');
+    req.flush('Name: web\nEvents: <none>');
+  });
+
+  it('reads the logs of a container, optionally of the previous instance', () => {
+    service.getLogs('shop', 'web-1', { container: 'app', previous: true, tailLines: 200 }).subscribe();
+
+    const req = httpMock.expectOne(r => r.url === '/api/kube/namespaces/shop/pods/web-1/logs');
+    expect(req.request.params.get('container')).toBe('app');
+    expect(req.request.params.get('previous')).toBe('true');
+    expect(req.request.params.get('tailLines')).toBe('200');
+    expect(req.request.responseType).toBe('text');
+    req.flush('line');
+  });
+
+  it('loads the topology of a namespace', () => {
+    service.getTopology('shop').subscribe();
+
+    const req = httpMock.expectOne('/api/kube/namespaces/shop/topology');
     expect(req.request.method).toBe('GET');
     req.flush({ namespace: 'shop', generatedAt: '', nodes: [], links: [], warnings: [] });
   });
 
   it('reads the manifest of an object as text', () => {
-    service.getManifest('deployment', 'web').subscribe(yaml => expect(yaml).toContain('kind: Deployment'));
+    service.getManifest('shop', 'deployment', 'web').subscribe(yaml => expect(yaml).toContain('kind: Deployment'));
 
-    const req = httpMock.expectOne('/api/kube/manifests/deployment/web');
+    const req = httpMock.expectOne('/api/kube/namespaces/shop/manifests/deployment/web');
     expect(req.request.method).toBe('GET');
     expect(req.request.responseType).toBe('text');
     req.flush('kind: Deployment');
   });
 
   it('lists the pods behind a workload', () => {
-    service.getWorkloadPods('deployment', 'web').subscribe();
+    service.getWorkloadPods('shop', 'deployment', 'web').subscribe();
 
-    const req = httpMock.expectOne('/api/kube/workloads/deployment/web/pods');
+    const req = httpMock.expectOne('/api/kube/namespaces/shop/workloads/deployment/web/pods');
     expect(req.request.method).toBe('GET');
     req.flush([]);
   });

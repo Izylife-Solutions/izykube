@@ -18,6 +18,7 @@
  */
 
 import { Component, OnInit } from '@angular/core';
+import { ViewerScope } from './model/topology';
 import { KubeExplorerService } from './services/kube-explorer.service';
 
 @Component({
@@ -29,6 +30,7 @@ export class AppComponent implements OnInit {
 
   title = 'Izykube';
   namespace: string | null = null;
+  scope: ViewerScope | null = null;
   connected: boolean | null = null;
 
   constructor(private kube: KubeExplorerService) {}
@@ -37,6 +39,7 @@ export class AppComponent implements OnInit {
     this.kube.getInfo().subscribe({
       next: info => {
         this.namespace = info.namespace;
+        this.scope = info.scope;
         this.connected = true;
       },
       error: () => this.connected = false

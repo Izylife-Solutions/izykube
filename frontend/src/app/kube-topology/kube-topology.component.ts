@@ -20,7 +20,7 @@
 import { Component, NgZone, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { DiagramFilters } from '../diagram/diagram.component';
-import { Topology, TopologyNode } from '../model/topology';
+import { Topology, TopologyNode, ViewerScope } from '../model/topology';
 import { KubeExplorerService } from '../services/kube-explorer.service';
 
 const FILTERS_KEY = 'izykube:filters';
@@ -29,7 +29,9 @@ const REFRESH_MS = 10000;
 const ACTIVE_REFRESH_MS = 3000;
 
 /**
- * Live, read-only diagram of the namespace IzyKube is deployed in, refreshed periodically.
+ * Main page. In cluster scope it starts from the grid of namespaces; selecting one shows its live,
+ * read-only diagram, refreshed periodically, with a way back to the grid. In namespace scope it
+ * shows the diagram of the namespace IzyKube is deployed in.
  */
 @Component({
   selector: 'app-kube-topology',
@@ -38,6 +40,8 @@ const ACTIVE_REFRESH_MS = 3000;
 })
 export class KubeTopologyComponent implements OnInit, OnDestroy {
   namespace: string | null = null;
+  /** Null until /info answers. */
+  scope: ViewerScope | null = null;
   topology: Topology | null = null;
   loading = false;
   loadError: string | null = null;
@@ -54,12 +58,42 @@ export class KubeTopologyComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.refresh();
+    this.kube.getInfo().subscribe({
+      next: info => {
+        this.scope = info.scope;
+        if (info.scope === 'namespace') {
+          this.open(info.namespace);
+        }
+      },
+      error: error => {
+        this.loadError = error?.error?.message || 'Unable to reach IzyKube.';
+      }
+    });
   }
 
   ngOnDestroy(): void {
-    this.loadSubscription?.unsubscribe();
-    clearTimeout(this.refreshTimer);
+    this.stop();
+  }
+
+  /** The grid is shown in cluster scope until a namespace is selected. */
+  get showGrid(): boolean {
+    return this.scope === 'cluster' && !this.namespace;
+  }
+
+  open(namespace: string): void {
+    this.stop();
+    this.namespace = namespace;
+    this.topology = null;
+    this.loadError = null;
+    this.refreshedAt = null;
+    this.refresh();
+  }
+
+  backToNamespaces(): void {
+    this.stop();
+    this.namespace = null;
+    this.topology = null;
+    this.loadError = null;
   }
 
   get nodeCount(): number {
@@ -91,11 +125,14 @@ export class KubeTopologyComponent implements OnInit, OnDestroy {
   refresh(): void {
     clearTimeout(this.refreshTimer);
     this.loadSubscription?.unsubscribe();
+    const namespace = this.namespace;
+    if (!namespace) {
+      return;
+    }
     this.loading = true;
-    this.loadSubscription = this.kube.getTopology().subscribe({
+    this.loadSubscription = this.kube.getTopology(namespace).subscribe({
       next: topology => {
         this.topology = topology;
-        this.namespace = topology.namespace;
         this.loadError = null;
         this.refreshedAt = new Date();
         this.loading = false;
@@ -136,6 +173,12 @@ export class KubeTopologyComponent implements OnInit, OnDestroy {
     this.zone.runOutsideAngular(() => {
       this.refreshTimer = setTimeout(() => this.zone.run(() => this.refresh()), delay);
     });
+  }
+
+  private stop(): void {
+    this.loadSubscription?.unsubscribe();
+    clearTimeout(this.refreshTimer);
+    this.loading = false;
   }
 
   private restoreFilters(): DiagramFilters {

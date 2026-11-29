@@ -274,10 +274,19 @@
 
     <div class="node-panel__detail" *ngIf="isActive(node)"><i class="pi pi-sync pi-spin"></i> In progress</div>
 
-    <div class="node-panel__actions" *ngIf="manifestTarget(node)">
-      <button pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-file"
-              [label]="node.kind === 'container' ? 'Show workload manifest' : 'Show manifest'"
-              (click)="showManifest(node)"></button>
+    <div class="node-panel__actions" *ngIf="manifestTarget(node) || canListPods(node)">
+      <ng-container *ngIf="manifestTarget(node)">
+        <button pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-file"
+                [label]="node.kind === 'container' ? 'Workload YAML' : 'YAML'"
+                (click)="showManifest(node)"></button>
+        <button pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-info-circle"
+                [label]="node.kind === 'container' ? 'Describe workload' : 'Describe'"
+                (click)="showDescribe(node)"></button>
+      </ng-container>
+      <button *ngIf="canListPods(node)" pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-align-left"
+              label="Logs" [disabled]="overlayPodsLoading || !overlayPods.length"
+              [title]="overlayPods.length ? 'Container logs' : 'No pods to read logs from'"
+              (click)="showLogs(node)"></button>
     </div>
 
     <ng-container *ngIf="canListPods(node)">
@@ -298,13 +307,18 @@
               {{ pod.status }} • {{ pod.ready }} ready • {{ pod.restarts }} restarts<span *ngIf="pod.node"> • {{ pod.node }}</span>
             </div>
           </div>
+          <div class="pod-shell-menu__buttons">
+            <button pButton type="button" class="p-button-sm p-button-text p-button-icon-only" icon="pi pi-align-left"
+                    [title]="'Logs of ' + pod.name" [attr.aria-label]="'Logs of ' + pod.name"
+                    (click)="showLogs(node, pod)"></button>
+          </div>
         </li>
       </ul>
     </ng-container>
   </ng-container>
 </p-overlayPanel>
 
-<!-- Read-only manifest (Secret values are redacted by the server) -->
+<!-- Read-only manifest or describe output (Secret values are never shown) -->
 <p-dialog
   [(visible)]="manifest.visible"
   [header]="manifest.title"
@@ -322,5 +336,51 @@
     <span class="manifest-dialog__note">Read-only. Secret values are never shown.</span>
     <button pButton type="button" class="p-button-sm p-button-outlined" [icon]="manifest.copied ? 'pi pi-check' : 'pi pi-copy'"
             [label]="manifest.copied ? 'Copied' : 'Copy'" [disabled]="!manifest.yaml" (click)="copyManifest()"></button>
+  </ng-template>
+</p-dialog>
+
+<!-- Container logs of the pods behind the selected block -->
+<p-dialog
+  [(visible)]="logs.visible"
+  [header]="logs.title"
+  [modal]="true"
+  [dismissableMask]="true"
+  [draggable]="false"
+  [maximizable]="true"
+  [style]="{ width: 'min(1100px, 95vw)' }"
+  styleClass="manifest-dialog logs-dialog">
+  <div class="logs-dialog__controls">
+    <label>
+      <span>Pod</span>
+      <select [ngModel]="logs.pod" (ngModelChange)="onLogsPodChange($event)" aria-label="Pod">
+        <option *ngFor="let pod of logs.pods" [ngValue]="pod.name">{{ pod.name }} ({{ pod.status }})</option>
+      </select>
+    </label>
+    <label>
+      <span>Container</span>
+      <select [ngModel]="logs.container" (ngModelChange)="onLogsOptionChange({ container: $event })" aria-label="Container">
+        <option *ngFor="let container of logContainers" [ngValue]="container">{{ container }}</option>
+      </select>
+    </label>
+    <label>
+      <span>Lines</span>
+      <select [ngModel]="logs.tailLines" (ngModelChange)="onLogsOptionChange({ tailLines: $event })" aria-label="Lines">
+        <option *ngFor="let lines of logLineOptions" [ngValue]="lines">last {{ lines }}</option>
+      </select>
+    </label>
+    <label class="logs-dialog__check" title="Log of the instance before the last restart (e.g. after a crash)">
+      <input type="checkbox" [ngModel]="logs.previous" (ngModelChange)="onLogsOptionChange({ previous: $event })" />
+      Previous instance
+    </label>
+    <button pButton type="button" class="p-button-sm p-button-outlined" icon="pi pi-refresh" label="Reload"
+            [loading]="logs.loading" (click)="reloadLogs()"></button>
+  </div>
+  <div class="manifest-dialog__error" *ngIf="logs.error">{{ logs.error }}</div>
+  <pre #logsText class="manifest-dialog__yaml logs-dialog__text" *ngIf="!logs.error"
+       [class.logs-dialog__text--loading]="logs.loading">{{ logs.text || (logs.loading ? 'Loading…' : '(no log lines)') }}</pre>
+  <ng-template pTemplate="footer">
+    <span class="manifest-dialog__note">Read-only snapshot. Reload to read new lines.</span>
+    <button pButton type="button" class="p-button-sm p-button-outlined" [icon]="logs.copied ? 'pi pi-check' : 'pi pi-copy'"
+            [label]="logs.copied ? 'Copied' : 'Copy'" [disabled]="!logs.text" (click)="copyLogs()"></button>
   </ng-template>
 </p-dialog>
